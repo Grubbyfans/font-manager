@@ -24,6 +24,14 @@ export function AdminLayout() {
   const auth = useAuth();
   const location = useLocation();
 
+  if (auth.status === 'verifying') {
+    return (
+      <div className="loading-block">
+        <span className="spinner" />正在恢复登录会话并校验授权…
+      </div>
+    );
+  }
+
   // 仅用于界面路由控制；真正的写权限由 GitHub 服务端校验令牌决定。
   if (auth.status !== 'authenticated' || !auth.identity || auth.identity.login !== ADMIN_LOGIN) {
     return <Navigate to="/admin/login" replace />;
@@ -76,7 +84,7 @@ export function AdminLayout() {
               <span className="avatar-fallback">{identity.login.slice(0, 1).toUpperCase()}</span>
             )}
             <span>当前登录：<b>{identity.login}</b></span>
-            <span style={{ color: 'var(--ink-3)' }}>· 本地会话约剩 {minutes} 分钟（仅内存令牌）</span>
+            <span style={{ color: 'var(--ink-3)' }}>· 本地会话约剩 {minutes} 分钟（浏览器本地会话）</span>
             <button type="button" className="btn btn-sm btn-ghost" onClick={auth.logout}>退出</button>
           </div>
         </div>

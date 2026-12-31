@@ -15,7 +15,7 @@ let active = 0;
 const waiters: Array<() => void> = [];
 let loaderDeps: RequestDeps = {};
 
-/** 允许在测试或自定义请求环境中注入请求依赖；默认使用内存令牌。 */
+/** 允许在测试或自定义请求环境中注入请求依赖；默认使用当前会话令牌。 */
 export function setFontLoaderDeps(deps: RequestDeps): void {
   loaderDeps = deps;
 }

@@ -24,6 +24,11 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const handleAuthExpired = auth.handleAuthExpired;
 
   const refresh = useCallback(async () => {
+    if (status === 'verifying') {
+      setLoading(true);
+      setError(null);
+      return;
+    }
     if (status !== 'authenticated') {
       setManifest(null);
       setLoading(false);

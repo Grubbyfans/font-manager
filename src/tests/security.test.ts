@@ -53,12 +53,14 @@ describe('前端安全约束（静态检查）', () => {
     }
   });
 
-  it('源码中不存在任何浏览器持久化存储调用（令牌只能留在内存）', () => {
+  it('仅 tokenStore 可使用 localStorage 持久化管理会话，禁止其他浏览器持久化存储', () => {
     for (const { file, content } of readAllSource()) {
-      expect(content, `${file} 不应使用 localStorage`).not.toMatch(/localStorage/);
-      expect(content, `${file} 不应使用 sessionStorage`).not.toMatch(/sessionStorage/);
+      expect(content, `${file} 不应调用 sessionStorage API`).not.toMatch(/\bsessionStorage\s*[.[]/);
       expect(content, `${file} 不应读写 cookie`).not.toMatch(/document\.cookie/);
-      expect(content, `${file} 不应使用 indexedDB`).not.toMatch(/indexedDB/);
+      expect(content, `${file} 不应调用 indexedDB API`).not.toMatch(/\bindexedDB\s*[.[]/);
+      if (file !== 'src/lib/github/tokenStore.ts') {
+        expect(content, `${file} 不应调用 localStorage API`).not.toMatch(/\blocalStorage\s*[.[]/);
+      }
     }
   });
 

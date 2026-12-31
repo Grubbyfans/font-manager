@@ -31,7 +31,9 @@ export function AdminLoginPage() {
           <p style={{ color: 'var(--ink-2)', marginTop: 8, fontSize: 14 }}>
             管理后台仅对 GitHub 用户 <b>{ADMIN_LOGIN}</b> 开放，唯一授权方式为
             <b> Fine-grained PAT</b>。令牌仅授权 <code>{REPO_FULL_NAME}</code> 资源仓库；
-            该仓库私有化后，字体目录浏览、预览与下载也需要此授权。令牌不会写入浏览器存储、日志、URL 或构建产物，刷新页面后需要重新输入。
+            该仓库私有化后，字体目录浏览、预览与下载也需要此授权。令牌保存在当前浏览器的
+            localStorage 中（不写入 Cookie、日志、URL 或构建产物），刷新页面或重启浏览器会自动恢复会话并重新校验；
+            仅在主动退出登录、授权失效或 8 小时会话到期后清除。
           </p>
 
           {auth.status === 'error' && auth.error && (
@@ -106,9 +108,9 @@ export function AdminLoginPage() {
             <li>页面校验令牌格式（<code>{PAT_PREFIX}</code> 前缀）；</li>
             <li>调用 GitHub API <code>GET /user</code>，真实登录名必须严格等于 <code>{ADMIN_LOGIN}</code>；</li>
             <li>调用 GitHub API <code>GET /repos/{REPO_FULL_NAME}</code>，必须存在且 <code>permissions.push === true</code>；</li>
-            <li>两项都通过后才进入管理后台；令牌只保存在内存中，刷新页面即失效。</li>
+            <li>两项都通过后才进入管理后台；令牌保存在 localStorage，刷新或重启浏览器自动恢复并重新校验。</li>
             <li>
-              本地会话上限 {SESSION_TTL_MS / 3600000} 小时，到期只清除内存中的令牌并要求重新输入，
+              本地会话上限 {SESSION_TTL_MS / 3600000} 小时，到期只清除本地会话令牌并要求重新输入，
               <b>不代表 GitHub 上的 PAT 已失效</b>。
             </li>
           </ol>

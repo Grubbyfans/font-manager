@@ -1,6 +1,6 @@
 // 全站公开配置。只允许出现公开信息（仓库名、分支、本地地址）。
 // 任何私密凭据（PAT、Token、Client Secret、私钥）都不得写入前端工程或构建产物；
-// 管理员 Fine-grained PAT 只能在登录页运行时输入，仅保存在浏览器内存中。
+// 管理员 Fine-grained PAT 只能在登录页运行时输入，保存在 localStorage 与内存中，关闭浏览器后仍保持登录。
 
 /** 网站代码仓库（静态代码，不含字体文件） */
 export const APP_REPO_OWNER = 'Grubbyfans';
@@ -30,8 +30,8 @@ export const ADMIN_LOGIN = 'Grubbyfans';
 export const PAT_PREFIX = 'github_pat_';
 
 /**
- * 浏览器内存管理会话上限（8 小时）。到期只清除内存中的令牌并要求重新输入，
- * 不代表 GitHub 上的 Fine-grained PAT 已失效或被撤销。
+ * 浏览器本地管理会话上限（8 小时）。刷新页面或重新打开浏览器会从 localStorage 恢复会话并重新校验；
+ * 仅在主动退出、GitHub 返回 401 或到期后清除本地令牌，不代表 GitHub 上的 Fine-grained PAT 已失效或被撤销。
  */
 export const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 

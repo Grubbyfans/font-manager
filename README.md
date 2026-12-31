@@ -38,7 +38,7 @@ npm run build
 3. Repository permissions：**Contents: Read and write**、**Metadata: Read-only**；不授予其他权限。
 4. 在网站 `/admin/login` 页面输入令牌。
 
-令牌仅保存在浏览器内存中，刷新页面后需重新登录；不写入 localStorage、sessionStorage、Cookie、日志、URL 或构建产物，也不发往 GitHub 以外的域名。
+令牌保存在内存与 `localStorage` 中，刷新页面或重启浏览器会自动恢复会话并重新向 GitHub 校验身份与写入权限；仅在主动退出登录、GitHub 返回 401 或 8 小时会话到期后清除。不写入 Cookie、IndexedDB、日志、URL 或构建产物，也不发往 GitHub 以外的域名。
 
 ## 可见性安全检查
 

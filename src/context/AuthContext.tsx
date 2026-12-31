@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { SESSION_TTL_MS } from '../config';
-import { verifyAdminAccess, type AdminIdentity } from '../lib/github/auth';
+import { AuthVerificationError, verifyAdminAccess, type AdminIdentity } from '../lib/github/auth';
 import { getRepoInfo, type RepoInfo } from '../lib/github/api';
 import { tokenStore } from '../lib/github/tokenStore';
 
@@ -24,7 +24,7 @@ interface AuthContextValue {
   /** 检测到字体资源仓库为 Public 时显示安全警告并阻止写入。 */
   isPublicRepo: boolean;
   refreshRepoVisibility: () => Promise<void>;
-  /** 使用管理员在页面运行时输入的 Fine-grained PAT 登录；令牌仅保存于内存。 */
+  /** 使用管理员在页面运行时输入的 Fine-grained PAT 登录；会话保存在 localStorage，刷新或重启浏览器后自动恢复并重新校验。 */
   loginWithPat: (token: string) => Promise<boolean>;
   logout: () => void;
   handleAuthExpired: (message?: string) => void;
@@ -34,15 +34,70 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 const LOCAL_SESSION_EXPIRED_MESSAGE =
-  '本地 8 小时管理会话已到期，已清除内存中的令牌并要求重新输入。GitHub 上的 Fine-grained PAT 并未因此失效，如仍需管理请重新输入同一 PAT。';
+  '本地 8 小时管理会话已到期，已清除本地会话令牌并要求重新输入。GitHub 上的 Fine-grained PAT 并未因此失效，如仍需管理请重新输入同一 PAT。';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [status, setStatus] = useState<AuthStatus>('anonymous');
-  const [identity, setIdentity] = useState<AdminIdentity | null>(null);
+  const [status, setStatus] = useState<AuthStatus>(() => (tokenStore.restore() ? 'verifying' : 'anonymous'));
+  const [identity, setIdentity] = useState<AdminIdentity | null>(() => tokenStore.restore()?.identity ?? null);
   const [error, setError] = useState<string | null>(null);
   const [repoInfo, setRepoInfo] = useState<RepoInfo | null>(null);
   const [tokenRemainingMs, setTokenRemainingMs] = useState(0);
   const runIdRef = useRef(0);
+
+  // 页面刷新或重新打开浏览器后：从 localStorage 恢复会话，并重新向 GitHub 校验身份与写入权限。
+  useEffect(() => {
+    const saved = tokenStore.restore();
+    if (!saved) {
+      setIdentity(null);
+      setStatus('anonymous');
+      return;
+    }
+    const runId = runIdRef.current + 1;
+    runIdRef.current = runId;
+    setIdentity(saved.identity);
+    setTokenRemainingMs(tokenStore.remainingMs());
+    setStatus('verifying');
+
+    void (async () => {
+      try {
+        const verified = await verifyAdminAccess(saved.token);
+        if (runIdRef.current !== runId) return;
+        const nextIdentity: AdminIdentity = {
+          ...verified,
+          verifiedAt: saved.identity.verifiedAt,
+          sessionExpiresAt: saved.expiresAt,
+        };
+        tokenStore.updateIdentity(nextIdentity);
+        setIdentity(nextIdentity);
+        setTokenRemainingMs(tokenStore.remainingMs());
+        setStatus('authenticated');
+        try {
+          setRepoInfo(await getRepoInfo());
+        } catch {
+          setRepoInfo(null);
+        }
+      } catch (e) {
+        if (runIdRef.current !== runId) return;
+        if (e instanceof AuthVerificationError && e.code === 'NETWORK') {
+          // 网络暂时不可用，无法证明令牌已失效：保留本地会话，恢复网络后操作会再次校验
+          setIdentity(saved.identity);
+          setTokenRemainingMs(tokenStore.remainingMs());
+          setStatus('authenticated');
+          return;
+        }
+        tokenStore.clear();
+        setIdentity(null);
+        setError((e as Error).message);
+        setStatus('error');
+      }
+    })();
+
+    return () => {
+      runIdRef.current += 1;
+    };
+    // 仅在首次挂载时恢复会话
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // 只更新界面上的剩余时间，不暴露令牌本身
   useEffect(() => {
@@ -79,8 +134,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const verified = await verifyAdminAccess(token);
       if (runIdRef.current !== runId) return false;
       const sessionExpiresAt = Date.now() + SESSION_TTL_MS;
-      tokenStore.set(token, SESSION_TTL_MS);
-      setIdentity({ ...verified, sessionExpiresAt });
+      const nextIdentity: AdminIdentity = { ...verified, sessionExpiresAt };
+      tokenStore.set(token, SESSION_TTL_MS, nextIdentity);
+      setIdentity(nextIdentity);
       setTokenRemainingMs(SESSION_TTL_MS);
       setStatus('authenticated');
       try {

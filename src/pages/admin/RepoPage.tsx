@@ -96,13 +96,13 @@ export function RepoPage() {
           <div className="kv-list">
             <div className="row"><span className="k">允许的管理员</span><span className="v"><code>{ADMIN_LOGIN}</code>（严格相等）</span></div>
             <div className="row"><span className="k">当前登录</span><span className="v"><code>{auth.identity?.login}</code></span></div>
-            <div className="row"><span className="k">授权方式</span><span className="v">Fine-grained PAT（仅保存在内存中，不写入任何持久化存储）</span></div>
+            <div className="row"><span className="k">授权方式</span><span className="v">Fine-grained PAT（保存在 localStorage，刷新或重启浏览器后自动恢复并重新校验）</span></div>
             <div className="row"><span className="k">仓库权限</span><span className="v">Contents: Read and write · Metadata: Read-only · 其他权限不授予</span></div>
             <div className="row"><span className="k">仓库范围</span><span className="v">Only select repositories → {REPO_FULL_NAME}</span></div>
             <div className="row">
               <span className="k">本地会话</span>
               <span className="v">
-                上限 {SESSION_TTL_MS / 3600000} 小时，约剩 {remainingMin} 分钟；到期只清除内存令牌并要求重新输入，不代表 GitHub 上的 PAT 已失效
+                上限 {SESSION_TTL_MS / 3600000} 小时，约剩 {remainingMin} 分钟；到期只清除本地会话令牌并要求重新输入，不代表 GitHub 上的 PAT 已失效
               </span>
             </div>
             <div className="row"><span className="k">单文件上传阈值</span><span className="v">{MAX_UPLOAD_MB} MB（应用级安全阈值）</span></div>

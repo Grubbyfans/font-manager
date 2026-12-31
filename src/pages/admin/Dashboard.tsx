@@ -128,8 +128,8 @@ export function AdminDashboard() {
                 </Link>
               </div>
               <div className="info-banner" style={{ marginTop: 16 }}>
-                当前登录账号 <b>{auth.identity?.login}</b>。Fine-grained PAT 只保存在内存中，刷新页面后需要重新输入；
-                本地会话上限 8 小时，到期只清除内存令牌，不代表 GitHub 上的 PAT 失效。
+                当前登录账号 <b>{auth.identity?.login}</b>。Fine-grained PAT 保存在 localStorage 中，刷新或重启浏览器自动恢复并重新校验，仅在主动退出、授权失效或到期后清除；
+                本地会话上限 8 小时，到期只清除本地会话令牌，不代表 GitHub 上的 PAT 失效。
                 所有写入都通过 GitHub Git Database API 以单个 Commit 原子提交。
               </div>
             </section>

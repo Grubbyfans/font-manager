@@ -36,8 +36,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('内存令牌存储', () => {
-  it('只保存在内存中，过期后自动清理', () => {
+describe('会话令牌存储', () => {
+  it('保存在内存中，过期后自动清理', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-30T00:00:00Z'));
     tokenStore.clear();
@@ -50,7 +50,53 @@ describe('内存令牌存储', () => {
     expect(tokenStore.remainingMs()).toBe(0);
   });
 
-  it('不读写 localStorage / sessionStorage / cookie', () => {
+  it('持久化到 localStorage，刷新或重启浏览器（重新加载模块）后可恢复，clear 时清除', async () => {
+    const data = new Map<string, string>();
+    const mockStorage = {
+      get length() {
+        return data.size;
+      },
+      clear: () => data.clear(),
+      getItem: (key: string) => data.get(key) ?? null,
+      key: (index: number) => Array.from(data.keys())[index] ?? null,
+      removeItem: (key: string) => void data.delete(key),
+      setItem: (key: string, value: string) => void data.set(key, value),
+    } as Storage;
+    const g = globalThis as Record<string, unknown>;
+    const originalLocal = g.localStorage;
+    g.localStorage = mockStorage;
+    try {
+      tokenStore.clear();
+      const identity = {
+        login: 'Grubbyfans',
+        avatarUrl: '',
+        name: null,
+        tokenKind: 'fine-grained-pat' as const,
+        repoPrivate: true,
+        verifiedAt: Date.now(),
+        sessionExpiresAt: Date.now() + 60_000,
+      };
+      tokenStore.set('github_pat_session_test', 60_000, identity);
+      expect(data.size).toBe(1);
+      expect([...data.values()][0]).toContain('github_pat_session_test');
+
+      // 模拟刷新页面或重启浏览器：重新加载模块后从 localStorage 恢复
+      vi.resetModules();
+      const { tokenStore: reloaded } = await import('../lib/github/tokenStore');
+      expect(reloaded.get()).toBe('github_pat_session_test');
+      expect(reloaded.getIdentity()?.login).toBe('Grubbyfans');
+      expect(reloaded.restore()?.expiresAt).toBe(identity.sessionExpiresAt);
+
+      reloaded.clear();
+      expect(data.size).toBe(0);
+      expect(reloaded.get()).toBeNull();
+    } finally {
+      tokenStore.clear();
+      g.localStorage = originalLocal;
+    }
+  });
+
+  it('不读写 sessionStorage / cookie，localStorage 不可用时退化为仅内存会话', () => {
     const trap = new Proxy(
       {},
       {
@@ -60,17 +106,17 @@ describe('内存令牌存储', () => {
       },
     );
     const g = globalThis as Record<string, unknown>;
-    const originalLocal = g.localStorage;
     const originalSession = g.sessionStorage;
-    g.localStorage = trap;
+    const originalLocal = g.localStorage;
     g.sessionStorage = trap;
+    g.localStorage = trap;
     try {
       tokenStore.set('github_pat_memory_test2', 1000);
       expect(tokenStore.get()).toBe('github_pat_memory_test2');
       tokenStore.clear();
     } finally {
-      g.localStorage = originalLocal;
       g.sessionStorage = originalSession;
+      g.localStorage = originalLocal;
     }
   });
 });
