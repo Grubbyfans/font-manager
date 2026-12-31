@@ -1,0 +1,19 @@
+src/tests/security.test.ts
+  s_3fc929f227f44f::t_3b17cb54451520 1-157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "054efc49510715d150fc94ed956d6be4f24abaec",
+  "prompts": {},
+  "sessions": {
+    "s_3fc929f227f44f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c484-72ae-76f1-9400-defe83b6bbfc",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "周康 <1412873631@qq.com>"
+    }
+  }
+}
