@@ -26,7 +26,7 @@ function jsonResponse(body: unknown, status = 200, headers: Record<string, strin
 }
 
 beforeEach(() => {
-  tokenStore.set('test-token', 60 * 60 * 1000);
+  tokenStore.set('test-token');
   invalidateContentCache();
 });
 
@@ -37,17 +37,13 @@ afterEach(() => {
 });
 
 describe('会话令牌存储', () => {
-  it('保存在内存中，过期后自动清理', () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-12-30T00:00:00Z'));
+  it('保存在内存中，不设本地自动过期，仅在 clear 时清除', () => {
     tokenStore.clear();
-    tokenStore.set('github_pat_memory_test', 1000);
+    tokenStore.set('github_pat_memory_test');
     expect(tokenStore.get()).toBe('github_pat_memory_test');
-    vi.advanceTimersByTime(999);
-    expect(tokenStore.get()).toBe('github_pat_memory_test');
-    vi.advanceTimersByTime(2);
+    expect(tokenStore.getIdentity()).toBeNull();
+    tokenStore.clear();
     expect(tokenStore.get()).toBeNull();
-    expect(tokenStore.remainingMs()).toBe(0);
   });
 
   it('持久化到 localStorage，刷新或重启浏览器（重新加载模块）后可恢复，clear 时清除', async () => {
@@ -74,9 +70,8 @@ describe('会话令牌存储', () => {
         tokenKind: 'fine-grained-pat' as const,
         repoPrivate: true,
         verifiedAt: Date.now(),
-        sessionExpiresAt: Date.now() + 60_000,
       };
-      tokenStore.set('github_pat_session_test', 60_000, identity);
+      tokenStore.set('github_pat_session_test', identity);
       expect(data.size).toBe(1);
       expect([...data.values()][0]).toContain('github_pat_session_test');
 
@@ -85,7 +80,8 @@ describe('会话令牌存储', () => {
       const { tokenStore: reloaded } = await import('../lib/github/tokenStore');
       expect(reloaded.get()).toBe('github_pat_session_test');
       expect(reloaded.getIdentity()?.login).toBe('Grubbyfans');
-      expect(reloaded.restore()?.expiresAt).toBe(identity.sessionExpiresAt);
+      expect(reloaded.restore()?.token).toBe('github_pat_session_test');
+      expect(reloaded.restore()?.identity.login).toBe('Grubbyfans');
 
       reloaded.clear();
       expect(data.size).toBe(0);
@@ -111,7 +107,7 @@ describe('会话令牌存储', () => {
     g.sessionStorage = trap;
     g.localStorage = trap;
     try {
-      tokenStore.set('github_pat_memory_test2', 1000);
+      tokenStore.set('github_pat_memory_test2');
       expect(tokenStore.get()).toBe('github_pat_memory_test2');
       tokenStore.clear();
     } finally {
@@ -338,7 +334,7 @@ describe('Git Database API 原子提交', () => {
       commitChanges({ message: 'x', changes: [{ path: 'manifest.json', kind: 'upsert', bytes }] }, { fetchImpl: gh.fetch }),
     ).rejects.toBeInstanceOf(AuthExpiredError);
 
-    tokenStore.set('wrong-token', 60_000);
+    tokenStore.set('wrong-token');
     await expect(getHeadSha(undefined, { fetchImpl: gh.fetch })).rejects.toBeInstanceOf(AuthExpiredError);
     expect(tokenStore.get()).toBeNull();
   });
@@ -461,7 +457,7 @@ void GitHubApiError;
 
 describe('GitHub API 错误提示（401 / 403 / 网络中断）', () => {
   it('401 清空内存令牌并提示重新输入 PAT', async () => {
-    tokenStore.set('github_pat_memory_test', 60_000);
+    tokenStore.set('github_pat_memory_test');
     const fetchImpl = (async () => jsonResponse({ message: 'Bad credentials' }, 401)) as typeof fetch;
     const err = (await githubRequest('/user', {}, { fetchImpl }).catch((e) => e)) as GitHubApiError;
     expect(err).toBeInstanceOf(AuthExpiredError);
@@ -470,7 +466,7 @@ describe('GitHub API 错误提示（401 / 403 / 网络中断）', () => {
   });
 
   it('403（非速率限制）抛出 PermissionDeniedError，提示缺少 Contents 写权限且不清空令牌', async () => {
-    tokenStore.set('github_pat_memory_test', 60_000);
+    tokenStore.set('github_pat_memory_test');
     const fetchImpl = (async () =>
       jsonResponse({ message: 'Resource not accessible by personal access token' }, 403, {
         'x-ratelimit-remaining': '4999',
@@ -483,7 +479,7 @@ describe('GitHub API 错误提示（401 / 403 / 网络中断）', () => {
   });
 
   it('网络中断给出明确错误', async () => {
-    tokenStore.set('github_pat_memory_test', 60_000);
+    tokenStore.set('github_pat_memory_test');
     const fetchImpl = (async () => {
       throw new TypeError('Failed to fetch');
     }) as typeof fetch;
@@ -491,5 +487,17 @@ describe('GitHub API 错误提示（401 / 403 / 网络中断）', () => {
     expect(err).toBeInstanceOf(GitHubApiError);
     expect(err.code).toBe('network');
     expect(err.message).toContain('网络中断');
+  });
+
+  it('GitHub API 请求禁用浏览器 HTTP 缓存（避免提交后读到旧 HEAD / 旧 manifest）', async () => {
+    tokenStore.set('github_pat_memory_test');
+    const seen: RequestInit[] = [];
+    const fetchImpl = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      seen.push(init ?? {});
+      return jsonResponse({ object: { sha: 'abc' } });
+    }) as typeof fetch;
+    await githubRequest('/repos/Grubbyfans/fronts/git/ref/heads/main', {}, { fetchImpl });
+    expect(seen).toHaveLength(1);
+    expect(seen[0].cache).toBe('no-store');
   });
 });

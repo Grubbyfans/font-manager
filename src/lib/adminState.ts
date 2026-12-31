@@ -9,6 +9,7 @@ import {
 } from './manifest';
 import type { CoverageSources, CoverageVerification, LicensesIndex, Manifest, ReadingProfile } from '../types';
 import { readBaseTree, readRepoBytes, readRepoText } from './pipeline';
+import { invalidateContentCache } from './github/content';
 import type { OpContext } from './ops';
 
 export interface FreshRepoState {
@@ -23,6 +24,8 @@ export interface FreshRepoState {
 
 /** 读取远端最新状态（绕过缓存），确保操作计划基于最新 manifest 与 HEAD。 */
 export async function loadFreshRepoState(opts: { withTree?: boolean } = {}): Promise<FreshRepoState> {
+  // 丢弃文件树缓存，强制按远端最新 HEAD 重新读取 manifest 等文件，避免旧缓存覆盖新提交。
+  invalidateContentCache();
   const [manifest, licensesIndex, schema, changelog, readingProfile, sources, verification] = await Promise.all([
     loadManifest(),
     loadLicensesIndex(),

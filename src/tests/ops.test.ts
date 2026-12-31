@@ -8,6 +8,7 @@ import {
   planDeleteVariant,
   planEditFont,
   planReplaceVariant,
+  planSetFontDisabled,
   withChangelog,
   type AddFontDraft,
   type OpContext,
@@ -330,6 +331,32 @@ describe('编辑字体 planEditFont', () => {
     expect(plan.changes.some((c) => c.kind === 'delete' && c.path === 'licenses/OFL/lxgw-wenkai-OFL.txt')).toBe(true);
     const res = await validatePlan(withChangelog(plan));
     expect(res.errors).toEqual([]);
+  });
+});
+
+describe('禁用 / 启用字体 planSetFontDisabled', () => {
+  it('禁用时写入 disabled: true，启用时移除字段，并通过 Schema 与资源校验', async () => {
+    const disabledPlan = await planSetFontDisabled(makeCtx(), 'literata', true);
+    const disabledFont = disabledPlan.manifest.fonts.find((f) => f.id === 'literata')!;
+    expect(disabledFont.disabled).toBe(true);
+    expect(disabledPlan.kind).toBe('disable-font');
+    expect(disabledPlan.commitMessage).toContain('禁用字体');
+    const res = await validatePlan(withChangelog(disabledPlan));
+    expect(res.errors).toEqual([]);
+
+    const enabledPlan = await planSetFontDisabled(
+      makeCtx({ manifest: disabledPlan.manifest }),
+      'literata',
+      false,
+    );
+    expect(enabledPlan.manifest.fonts.find((f) => f.id === 'literata')!.disabled).toBeUndefined();
+    expect(enabledPlan.kind).toBe('enable-font');
+    expect(enabledPlan.commitMessage).toContain('启用字体');
+  });
+
+  it('状态未变化或字体不存在时报错', async () => {
+    await expect(planSetFontDisabled(makeCtx(), 'literata', false)).rejects.toThrow(/已经处于启用状态/);
+    await expect(planSetFontDisabled(makeCtx(), 'not-exists', true)).rejects.toThrow(/字体不存在/);
   });
 });
 

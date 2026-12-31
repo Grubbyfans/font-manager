@@ -5,6 +5,7 @@ import { ADMIN_LOGIN, APP_REPO_URL, REPO_FULL_NAME, REPO_URL } from '../../confi
 const NAV_ITEMS = [
   { to: '/admin', end: true, label: '总览', icon: '◈' },
   { to: '/admin/fonts', end: false, label: '字体管理', icon: '字' },
+  { to: '/admin/preview', end: false, label: '在线预览', icon: '◉' },
   { to: '/admin/upload', end: false, label: '上传字体', icon: '＋' },
   { to: '/admin/validate', end: false, label: '资源校验', icon: '✓' },
   { to: '/admin/repo', end: false, label: '仓库设置', icon: '⚙' },
@@ -12,6 +13,7 @@ const NAV_ITEMS = [
 
 function pageTitle(pathname: string): string {
   if (pathname === '/admin') return '总览';
+  if (pathname.startsWith('/admin/preview')) return '在线预览';
   if (pathname === '/admin/upload') return '上传字体';
   if (pathname === '/admin/validate') return '资源校验';
   if (pathname === '/admin/repo') return '仓库设置';
@@ -38,7 +40,6 @@ export function AdminLayout() {
   }
 
   const identity = auth.identity;
-  const minutes = Math.max(0, Math.floor(auth.tokenRemainingMs / 60000));
 
   return (
     <div className="admin-shell">
@@ -84,7 +85,7 @@ export function AdminLayout() {
               <span className="avatar-fallback">{identity.login.slice(0, 1).toUpperCase()}</span>
             )}
             <span>当前登录：<b>{identity.login}</b></span>
-            <span style={{ color: 'var(--ink-3)' }}>· 本地会话约剩 {minutes} 分钟（浏览器本地会话）</span>
+            <span style={{ color: 'var(--ink-3)' }}>· 会话持续有效（退出或令牌失效后需重新登录）</span>
             <button type="button" className="btn btn-sm btn-ghost" onClick={auth.logout}>退出</button>
           </div>
         </div>

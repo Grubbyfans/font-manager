@@ -97,7 +97,7 @@ export function FontDetailPage() {
         <p className="detail-desc">{font.description}</p>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 20 }}>
-          <Link to={`/preview/${font.id}`} className="btn btn-primary">在线预览</Link>
+          <Link to={`/admin/preview/${font.id}`} className="btn btn-primary">在线预览</Link>
           <RepoFileDownload path={variant.file} className="btn" filename={basename(variant.file)}>
             下载默认字重（{formatBytes(variant.size)}）
           </RepoFileDownload>
@@ -201,7 +201,7 @@ export function FontDetailPage() {
             </div>
             <p className="field-hint" style={{ marginTop: 10 }}>
               以上样例文字会随字体文件一起校验，确保每个字符都被字体真实覆盖。你也可以
-              <Link to={`/preview/${font.id}`}> 在在线预览中输入任意文字 </Link>
+              <Link to={`/admin/preview/${font.id}`}> 在在线预览中输入任意文字 </Link>
               测试显示效果。
             </p>
           </section>

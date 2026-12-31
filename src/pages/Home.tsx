@@ -150,7 +150,7 @@ export function HomePage() {
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 16 }}>
                 <a className="btn btn-sm" href={REPO_URL} target="_blank" rel="noreferrer noopener">GitHub 仓库</a>
                 <a className="btn btn-sm" href={`${REPO_URL}/blob/main/manifest.json`} target="_blank" rel="noreferrer noopener">manifest.json</a>
-                <Link className="btn btn-sm" to="/preview">在线预览</Link>
+                <Link className="btn btn-sm" to="/admin/preview">在线预览</Link>
                 <Link className="btn btn-sm btn-ghost" to="/admin/login">管理员登录</Link>
               </div>
             </div>

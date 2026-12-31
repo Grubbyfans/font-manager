@@ -17,11 +17,9 @@ import {
   MAX_UPLOAD_MB,
   REPO_FULL_NAME,
   REPO_URL,
-  SESSION_TTL_MS,
 } from '../../config';
 import { formatDate } from '../../lib/format';
 import { getOpLog } from '../../lib/opLog';
-import { tokenStore } from '../../lib/github/tokenStore';
 
 export function RepoPage() {
   const auth = useAuth();
@@ -57,7 +55,6 @@ export function RepoPage() {
   }, []);
 
   const logs = getOpLog();
-  const remainingMin = Math.max(0, Math.floor(tokenStore.remainingMs() / 60000));
 
   return (
     <>
@@ -102,7 +99,7 @@ export function RepoPage() {
             <div className="row">
               <span className="k">本地会话</span>
               <span className="v">
-                上限 {SESSION_TTL_MS / 3600000} 小时，约剩 {remainingMin} 分钟；到期只清除本地会话令牌并要求重新输入，不代表 GitHub 上的 PAT 已失效
+                不设自动过期，仅在主动退出登录或 GitHub 返回 401（令牌过期/被撤销）时清除本地会话令牌
               </span>
             </div>
             <div className="row"><span className="k">单文件上传阈值</span><span className="v">{MAX_UPLOAD_MB} MB（应用级安全阈值）</span></div>

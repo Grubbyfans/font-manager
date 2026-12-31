@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { repoPath } from './helpers';
-import { ADMIN_LOGIN, APP_REPO_FULL_NAME, EXPECTED_PRIVATE_REPO, PAT_PREFIX, REPO_FULL_NAME, REPO_OWNER, SESSION_TTL_MS } from '../config';
+import { ADMIN_LOGIN, APP_REPO_FULL_NAME, EXPECTED_PRIVATE_REPO, PAT_PREFIX, REPO_FULL_NAME, REPO_OWNER } from '../config';
 
 function listSourceFiles(dir: string): string[] {
   const out: string[] = [];
@@ -30,14 +30,13 @@ function readAllSource(): Array<{ file: string; content: string }> {
 }
 
 describe('前端安全约束（静态检查）', () => {
-  it('配置中的双仓库、管理员账号、PAT 前缀与本地会话时长正确', () => {
+  it('配置中的双仓库、管理员账号与 PAT 前缀正确', () => {
     expect(REPO_OWNER).toBe('Grubbyfans');
     expect(REPO_FULL_NAME).toBe('Grubbyfans/fronts');
     expect(APP_REPO_FULL_NAME).toBe('Grubbyfans/font-manager');
     expect(EXPECTED_PRIVATE_REPO).toBe(true);
     expect(ADMIN_LOGIN).toBe('Grubbyfans');
     expect(PAT_PREFIX).toBe('github_pat_');
-    expect(SESSION_TTL_MS).toBe(8 * 60 * 60 * 1000);
   });
 
   it('旧授权实现、GitHub Pages 与 Cloudflare 配置已移除', () => {
@@ -53,14 +52,23 @@ describe('前端安全约束（静态检查）', () => {
     }
   });
 
-  it('仅 tokenStore 可使用 localStorage 持久化管理会话，禁止其他浏览器持久化存储', () => {
+  it('仅 tokenStore 可使用 localStorage、仅 fontCache 可使用 IndexedDB，禁止其他浏览器持久化存储', () => {
     for (const { file, content } of readAllSource()) {
       expect(content, `${file} 不应调用 sessionStorage API`).not.toMatch(/\bsessionStorage\s*[.[]/);
       expect(content, `${file} 不应读写 cookie`).not.toMatch(/document\.cookie/);
-      expect(content, `${file} 不应调用 indexedDB API`).not.toMatch(/\bindexedDB\s*[.[]/);
+      if (file !== 'src/lib/fontCache.ts') {
+        expect(content, `${file} 不应调用 indexedDB API`).not.toMatch(/\bindexedDB\s*[.[]/);
+      }
       if (file !== 'src/lib/github/tokenStore.ts') {
         expect(content, `${file} 不应调用 localStorage API`).not.toMatch(/\blocalStorage\s*[.[]/);
       }
+    }
+  });
+
+  it('源码中不存在 eval / new Function 动态代码执行（兼容 CSP script-src self）', () => {
+    for (const { file, content } of readAllSource()) {
+      expect(content, `${file} 不应使用 new Function`).not.toMatch(/\bnew\s+Function\s*\(/);
+      expect(content, `${file} 不应调用 eval`).not.toMatch(/(^|[^.\w])eval\s*\(/);
     }
   });
 

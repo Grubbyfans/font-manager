@@ -1,12 +1,20 @@
 import type { FontEntry, Variant } from '../types';
 import { readRepoFileBytes } from './github/content';
 import type { RequestDeps } from './github/api';
+import {
+  deleteCachedFontVariant,
+  deleteCachedFontsByFontId,
+  getCachedFontBytes,
+  putCachedFontBytes,
+} from './fontCache';
 
 /**
  * 动态 @font-face 加载器（私有仓库版）。
  * - 每款字体使用独立的 CSS font-family 名（jd-font-<id>），不会与系统字体混淆；
  * - 通过带授权的 GitHub API 按仓库路径读取字体字节，再以浏览器内存 Object URL 注册 FontFace；
  * - 只有真正需要渲染时才加载对应变体，避免一次性下载全部字体；
+ * - 加载过的字体字节缓存到 IndexedDB（长期有效），再次访问优先读本地缓存，不再请求 GitHub；
+ *   仅在管理后台删除字体/变体或替换字体文件时清理对应缓存；
  * - 并发上限 2，防止中文大字体同时加载占满带宽；
  * - 可变字体用 weight 范围描述符注册，浏览器自动把 font-weight 映射到 wght 轴。
  */
@@ -68,9 +76,21 @@ export function loadVariantFace(font: FontEntry, variant: Variant): Promise<Font
   if (existing) return existing;
 
   const promise = (async () => {
-    await acquire();
+    // 优先读取 IndexedDB 中的本地缓存，命中时不再请求 GitHub。
+    let bytes = await getCachedFontBytes(font.id, variant.id, variant.sha256);
+    if (!bytes) {
+      await acquire();
+      let fetched: Uint8Array;
+      try {
+        fetched = await readRepoFileBytes(variant.file, loaderDeps);
+      } finally {
+        release();
+      }
+      bytes = fetched;
+      // 写入缓存失败不影响本次预览，下次仍会回退到在线加载。
+      await putCachedFontBytes(font.id, variant, fetched);
+    }
     try {
-      const bytes = await readRepoFileBytes(variant.file, loaderDeps);
       const url = createObjectUrl(bytes);
       objectUrls.set(key, url);
       const wght = variant.axes?.find((a) => a.tag === 'wght');
@@ -86,8 +106,6 @@ export function loadVariantFace(font: FontEntry, variant: Variant): Promise<Font
     } catch (err) {
       revokeObjectUrl(key);
       throw err;
-    } finally {
-      release();
     }
   })();
 
@@ -107,6 +125,15 @@ export function invalidateFontFaces(fontId: string): void {
       revokeObjectUrl(key);
     }
   }
+  // 同时删除 IndexedDB 中的持久缓存，避免继续使用被替换前的旧字体文件。
+  void deleteCachedFontsByFontId(fontId);
+}
+
+/** 管理员删除单个变体后，丢弃该变体的内存缓存并清理其 IndexedDB 缓存。 */
+export function invalidateVariantFace(fontId: string, variantId: string): void {
+  const key = variantKey(fontId, variantId);
+  if (cache.delete(key)) revokeObjectUrl(key);
+  void deleteCachedFontVariant(fontId, variantId);
 }
 
 export function isVariantCached(fontId: string, variantId: string): boolean {

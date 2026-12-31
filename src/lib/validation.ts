@@ -1,5 +1,3 @@
-import Ajv2020 from 'ajv/dist/2020';
-import type { ValidateFunction } from 'ajv';
 import {
   CUSTOM_LICENSE_DIR,
   isKnownLicense,
@@ -24,6 +22,7 @@ import {
 import { basename } from './format';
 import { missingChars, type ParsedFont } from './fontParser';
 import { sha256Hex } from './sha256';
+import { validateJsonSchema } from './jsonSchema';
 
 export interface RepoFileSystem {
   listFiles(): string[];
@@ -131,19 +130,6 @@ const CHECK_GROUPS: Array<{ id: string; label: string; codes: string[]; needs?: 
   },
 ];
 
-let cachedSchemaKey = '';
-let cachedValidator: ValidateFunction | null = null;
-
-function compileSchema(schema: Record<string, unknown>): ValidateFunction {
-  const key = JSON.stringify(schema);
-  if (cachedValidator && cachedSchemaKey === key) return cachedValidator;
-  const ajv = new Ajv2020({ allErrors: true, strict: false, validateFormats: false });
-  const validator = ajv.compile(schema);
-  cachedSchemaKey = key;
-  cachedValidator = validator;
-  return validator;
-}
-
 function close(a: number, b: number, tol = 0.01): boolean {
   return Math.abs(Number(a) - Number(b)) <= tol;
 }
@@ -195,15 +181,14 @@ export async function validateCatalog(input: ValidationInput): Promise<Validatio
   // 1. Schema
   if (schema) {
     try {
-      const validate = compileSchema(schema);
-      if (!validate(manifest)) {
-        for (const e of validate.errors ?? []) {
-          const loc = e.instancePath ? e.instancePath.replace(/^\//, '').replace(/\//g, '.') : '(root)';
-          err('schema', `${loc}: ${e.message ?? '不符合 Schema'}`);
-        }
+      // 使用无 eval 的本地解释器校验，避免触发 CSP 的 script-src 'self' 限制
+      const schemaErrors = validateJsonSchema(schema, manifest);
+      for (const e of schemaErrors) {
+        const loc = e.instancePath ? e.instancePath.replace(/^\//, '').replace(/\//g, '.') : '(root)';
+        err('schema', `${loc}: ${e.message}`);
       }
     } catch (e) {
-      err('schema', `Schema 编译失败：${(e as Error).message}`);
+      err('schema', `Schema 解析失败：${(e as Error).message}`);
     }
   } else {
     warn('schema', '未加载 manifest.schema.json，跳过 Schema 校验');

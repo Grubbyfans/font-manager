@@ -40,7 +40,6 @@ export interface AdminIdentity {
   /** fronts 仓库实际可见性；false 时前端显示安全警告并禁止写入 */
   repoPrivate: boolean;
   verifiedAt: number;
-  sessionExpiresAt: number;
 }
 
 interface GitHubUser {
@@ -68,6 +67,7 @@ async function apiGet<T>(
         Accept: 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
       },
+      cache: 'no-store',
     });
   } catch (err) {
     throw new AuthVerificationError(
@@ -179,6 +179,5 @@ export async function verifyAdminAccess(
     tokenKind: 'fine-grained-pat',
     repoPrivate: repoRes.data.private === true,
     verifiedAt: now(),
-    sessionExpiresAt: 0,
   };
 }

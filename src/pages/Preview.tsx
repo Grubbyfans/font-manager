@@ -115,7 +115,7 @@ export function PreviewPage() {
     <div className="container">
       <div className="page-head">
         <div className="breadcrumb">
-          <Link to="/">首页</Link>
+          <Link to="/admin">管理总览</Link>
           <span>/</span>
           <Link to={`/fonts/${font.id}`}>{font.displayName}</Link>
           <span>/</span>
@@ -135,7 +135,7 @@ export function PreviewPage() {
               id="preview-font"
               className="field-select"
               value={font.id}
-              onChange={(e) => navigate(`/preview/${e.target.value}`)}
+              onChange={(e) => navigate(`/admin/preview/${e.target.value}`)}
             >
               {CATEGORIES.map((cat) => (
                 <optgroup key={cat} label={CATEGORY_LABELS[cat]}>

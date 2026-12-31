@@ -16,7 +16,7 @@ export function SiteLayout() {
     <>
       <header className="site-header">
         <div className="container site-header-inner">
-          <Link to="/" className="brand" aria-label="静读字体中心首页">
+          <Link to="/fonts" className="brand" aria-label="静读字体中心字体列表">
             <span className="brand-mark" aria-hidden="true">静</span>
             <span className="brand-name">
               <strong>静读字体中心</strong>
@@ -29,7 +29,7 @@ export function SiteLayout() {
             <NavLink to="/fonts?category=chinese">中文</NavLink>
             <NavLink to="/fonts?category=english">英文</NavLink>
             <NavLink to="/fonts?category=mono">等宽</NavLink>
-            <NavLink to="/preview">在线预览</NavLink>
+            <NavLink to="/admin/preview">在线预览</NavLink>
           </nav>
 
           <form className="header-search" onSubmit={submit} role="search">

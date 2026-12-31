@@ -149,6 +149,8 @@ export interface FontEntry {
   preview: FontPreview;
   variants: Variant[];
   coverage: Coverage;
+  /** 为 true 时手机端（koreaderAndroid）不展示该字体；缺省视为启用。 */
+  disabled?: boolean;
 }
 
 export interface Manifest {

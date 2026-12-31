@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { ADMIN_LOGIN, PAT_CREATE_URL, PAT_PREFIX, REPO_FULL_NAME, REPO_URL, SESSION_TTL_MS } from '../../config';
+import { ADMIN_LOGIN, PAT_CREATE_URL, PAT_PREFIX, REPO_FULL_NAME, REPO_URL } from '../../config';
 
 export function AdminLoginPage() {
   const auth = useAuth();
@@ -33,7 +33,7 @@ export function AdminLoginPage() {
             <b> Fine-grained PAT</b>。令牌仅授权 <code>{REPO_FULL_NAME}</code> 资源仓库；
             该仓库私有化后，字体目录浏览、预览与下载也需要此授权。令牌保存在当前浏览器的
             localStorage 中（不写入 Cookie、日志、URL 或构建产物），刷新页面或重启浏览器会自动恢复会话并重新校验；
-            仅在主动退出登录、授权失效或 8 小时会话到期后清除。
+            仅在主动退出登录或 GitHub 返回 401（令牌过期/被撤销）时清除。
           </p>
 
           {auth.status === 'error' && auth.error && (
@@ -80,7 +80,6 @@ export function AdminLoginPage() {
               <button type="submit" className="btn btn-primary btn-lg" disabled={busy || !token.trim()}>
                 {busy ? '正在校验身份与仓库写入权限…' : '使用 Fine-grained PAT 登录'}
               </button>
-              <Link to="/" className="btn btn-lg btn-ghost">返回字体中心</Link>
             </div>
           </form>
 
@@ -110,8 +109,8 @@ export function AdminLoginPage() {
             <li>调用 GitHub API <code>GET /repos/{REPO_FULL_NAME}</code>，必须存在且 <code>permissions.push === true</code>；</li>
             <li>两项都通过后才进入管理后台；令牌保存在 localStorage，刷新或重启浏览器自动恢复并重新校验。</li>
             <li>
-              本地会话上限 {SESSION_TTL_MS / 3600000} 小时，到期只清除本地会话令牌并要求重新输入，
-              <b>不代表 GitHub 上的 PAT 已失效</b>。
+              本地会话不设自动过期，只有主动退出登录或 GitHub 判定令牌失效（401）时才会清除本地令牌，
+              <b>不代表 GitHub 上的 PAT 一定已失效</b>。
             </li>
           </ol>
 

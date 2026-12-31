@@ -1,35 +1,66 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useCatalog } from '../../context/CatalogContext';
 import { useAuth } from '../../context/AuthContext';
-import { CATEGORIES, CATEGORY_LABELS, type Category } from '../../types';
+import { CATEGORIES, CATEGORY_LABELS, type Category, type FontEntry } from '../../types';
 import { filterFonts, sortFonts } from '../../lib/manifest';
 import { categoryLabel, formatBytes, totalSize, weightSummary } from '../../lib/format';
-import { familyImpact, planDeleteFamily, OperationError } from '../../lib/ops';
+import { familyImpact, planDeleteFamily, planSetFontDisabled, OperationError } from '../../lib/ops';
 import { loadFreshRepoState, makeOpContext, errorMessage } from '../../lib/adminState';
+import { invalidateFontFaces } from '../../lib/fontLoader';
+import { deleteCachedFontsByFontId, listCachedFontIds } from '../../lib/fontCache';
 import { useCommitRunner } from '../../lib/useCommitRunner';
 import { ConfirmDialog } from '../../components/Modal';
+import { FontPreviewModal } from '../../components/FontPreviewModal';
 import { CommitResultBanner } from '../../components/CommitResultBanner';
 import { AuthExpiredError } from '../../lib/github/api';
+
+type DisabledFilter = 'all' | 'enabled' | 'disabled';
+
+/** 记住上次选择的筛选条件：切到其他页面再回到字体管理时保持选择。 */
+let rememberedCategory: Category | 'all' = 'all';
+let rememberedDisabledFilter: DisabledFilter = 'all';
 
 export function FontManagePage() {
   const { manifest, refresh } = useCatalog();
   const auth = useAuth();
   const runner = useCommitRunner();
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<Category | 'all'>('all');
+  const [category, setCategoryState] = useState<Category | 'all'>(() => rememberedCategory);
+  const [disabledFilter, setDisabledFilterState] = useState<DisabledFilter>(() => rememberedDisabledFilter);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [previewFont, setPreviewFont] = useState<FontEntry | null>(null);
   const [planning, setPlanning] = useState(false);
+  const [cachedIds, setCachedIds] = useState<Set<string>>(new Set());
+  const [cacheNotice, setCacheNotice] = useState<string | null>(null);
+
+  const setCategory = (next: Category | 'all') => {
+    rememberedCategory = next;
+    setCategoryState(next);
+  };
+
+  const setDisabledFilter = (next: DisabledFilter) => {
+    rememberedDisabledFilter = next;
+    setDisabledFilterState(next);
+  };
+
+  const refreshCacheStatus = useCallback(async () => {
+    setCachedIds(await listCachedFontIds());
+  }, []);
 
   useEffect(() => {
     void refresh();
+    void refreshCacheStatus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const fonts = useMemo(() => {
     if (!manifest) return [];
-    return sortFonts(filterFonts(manifest, { query, category }), 'default');
-  }, [manifest, query, category]);
+    let list = filterFonts(manifest, { query, category });
+    if (disabledFilter === 'disabled') list = list.filter((f) => Boolean(f.disabled));
+    else if (disabledFilter === 'enabled') list = list.filter((f) => !f.disabled);
+    return sortFonts(list, 'default');
+  }, [manifest, query, category, disabledFilter]);
 
   const impact = useMemo(() => {
     if (!manifest || !deleteTarget) return null;
@@ -40,25 +71,59 @@ export function FontManagePage() {
     }
   }, [manifest, deleteTarget]);
 
+  const handleError = (e: unknown) => {
+    if (e instanceof AuthExpiredError) {
+      auth.handleAuthExpired();
+    } else if (e instanceof OperationError) {
+      runner.setError(e.message);
+    } else {
+      runner.setError(errorMessage(e));
+    }
+  };
+
   const confirmDelete = async () => {
     if (!deleteTarget) return;
+    const target = deleteTarget;
     setPlanning(true);
     try {
       const state = await loadFreshRepoState();
-      const plan = await planDeleteFamily(makeOpContext(state), deleteTarget);
+      const plan = await planDeleteFamily(makeOpContext(state), target);
       const res = await runner.run(plan, '删除字体家族');
-      if (res) setDeleteTarget(null);
-    } catch (e) {
-      if (e instanceof AuthExpiredError) {
-        auth.handleAuthExpired();
-      } else if (e instanceof OperationError) {
-        runner.setError(e.message);
-      } else {
-        runner.setError(errorMessage(e));
+      if (res) {
+        // 管理后台删除字体后，清理该字体在本浏览器中的预览缓存（内存与 IndexedDB）。
+        invalidateFontFaces(target);
+        setDeleteTarget(null);
+        void refreshCacheStatus();
       }
+    } catch (e) {
+      handleError(e);
     } finally {
       setPlanning(false);
     }
+  };
+
+  const toggleDisabled = async (font: FontEntry) => {
+    const nextDisabled = !font.disabled;
+    runner.reset();
+    setCacheNotice(null);
+    setPlanning(true);
+    try {
+      const state = await loadFreshRepoState();
+      const plan = await planSetFontDisabled(makeOpContext(state), font.id, nextDisabled);
+      await runner.run(plan, nextDisabled ? `禁用字体 ${font.displayName}` : `启用字体 ${font.displayName}`);
+    } catch (e) {
+      handleError(e);
+    } finally {
+      setPlanning(false);
+    }
+  };
+
+  const clearCache = async (font: FontEntry) => {
+    setCacheNotice(null);
+    await deleteCachedFontsByFontId(font.id);
+    invalidateFontFaces(font.id);
+    await refreshCacheStatus();
+    setCacheNotice(`已清除「${font.displayName}」的本地字体缓存`);
   };
 
   const busy = runner.busy || planning;
@@ -67,6 +132,7 @@ export function FontManagePage() {
     <>
       {runner.result && <CommitResultBanner result={runner.result} />}
       {runner.error && <div className="error-banner" style={{ marginBottom: 16 }}>{runner.error}</div>}
+      {cacheNotice && <div className="info-banner" style={{ marginBottom: 16 }} role="status">{cacheNotice}</div>}
       {runner.busy && (
         <div className="info-banner" style={{ marginBottom: 16 }}>
           <span className="spinner" />{runner.progress || '正在提交…'}
@@ -74,13 +140,32 @@ export function FontManagePage() {
       )}
 
       <div className="toolbar" style={{ marginTop: 0 }}>
-        <div className="tabs">
-          <button type="button" className={category === 'all' ? 'active' : ''} onClick={() => setCategory('all')}>全部</button>
-          {CATEGORIES.map((cat) => (
-            <button key={cat} type="button" className={category === cat ? 'active' : ''} onClick={() => setCategory(cat)}>
-              {CATEGORY_LABELS[cat]}
-            </button>
-          ))}
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <label className="field-label" htmlFor="font-category-filter" style={{ margin: 0 }}>分类</label>
+          <select
+            id="font-category-filter"
+            className="field-select"
+            style={{ width: 'auto' }}
+            value={category}
+            onChange={(e) => setCategory(e.target.value as Category | 'all')}
+          >
+            <option value="all">全部</option>
+            {CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>{CATEGORY_LABELS[cat]}</option>
+            ))}
+          </select>
+          <label className="field-label" htmlFor="font-disabled-filter" style={{ margin: 0 }}>状态</label>
+          <select
+            id="font-disabled-filter"
+            className="field-select"
+            style={{ width: 'auto' }}
+            value={disabledFilter}
+            onChange={(e) => setDisabledFilter(e.target.value as DisabledFilter)}
+          >
+            <option value="all">全部</option>
+            <option value="enabled">正常（未禁用）</option>
+            <option value="disabled">已禁用</option>
+          </select>
         </div>
         <div style={{ display: 'flex', gap: 10, flex: 1, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
           <div className="search-box">
@@ -104,7 +189,7 @@ export function FontManagePage() {
           <div className="panel-title">
             <span>字体家族（{fonts.length}）</span>
             <span style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--ink-3)' }}>
-              字体家族与字体文件分开管理：一个家族可以包含多个字重文件
+              被禁用的字体不会在手机端展示；「清除缓存」只清除当前浏览器本地的字体预览缓存
             </span>
           </div>
           {fonts.length === 0 ? (
@@ -116,6 +201,8 @@ export function FontManagePage() {
                   <tr>
                     <th>字体家族</th>
                     <th>分类</th>
+                    <th>状态</th>
+                    <th>缓存</th>
                     <th>字重 / 变体</th>
                     <th>文件数</th>
                     <th>大小</th>
@@ -131,19 +218,57 @@ export function FontManagePage() {
                         <div className="hash">{font.id} · {font.family}</div>
                       </td>
                       <td><span className={`badge badge-${font.category}`}>{categoryLabel(font.category)}</span></td>
+                      <td>
+                        {font.disabled
+                          ? <span className="badge badge-danger">已禁用</span>
+                          : <span className="badge badge-ok">正常</span>}
+                      </td>
+                      <td>
+                        {cachedIds.has(font.id)
+                          ? <span className="badge badge-ok">已缓存</span>
+                          : <span className="badge">未缓存</span>}
+                      </td>
                       <td style={{ maxWidth: 220 }}>{weightSummary(font)}</td>
                       <td>{font.variants.length}</td>
                       <td>{formatBytes(totalSize(font))}</td>
                       <td>{font.license.name}</td>
-                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                        <Link to={`/admin/fonts/${font.id}/edit`} className="btn btn-sm" style={{ marginRight: 6 }}>编辑</Link>
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-danger-outline"
-                          onClick={() => { runner.reset(); setDeleteTarget(font.id); }}
-                        >
-                          删除家族
-                        </button>
+                      <td style={{ textAlign: 'right' }}>
+                        <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => { runner.reset(); setCacheNotice(null); setDeleteTarget(null); setPreviewFont(font); }}
+                          >
+                            预览
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            disabled={busy}
+                            onClick={() => void toggleDisabled(font)}
+                            title={font.disabled ? '启用后手机端恢复展示' : '禁用后手机端不再展示该字体'}
+                          >
+                            {font.disabled ? '启用' : '禁用'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            disabled={!cachedIds.has(font.id)}
+                            onClick={() => void clearCache(font)}
+                            title={cachedIds.has(font.id) ? '清除该字体在当前浏览器中的预览缓存' : '该字体当前没有本地缓存'}
+                          >
+                            清除缓存
+                          </button>
+                          <Link to={`/admin/fonts/${font.id}/edit`} className="btn btn-sm">编辑</Link>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger-outline"
+                            disabled={busy}
+                            onClick={() => { runner.reset(); setCacheNotice(null); setPreviewFont(null); setDeleteTarget(font.id); }}
+                          >
+                            删除家族
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -197,6 +322,17 @@ export function FontManagePage() {
           </>
         )}
       </ConfirmDialog>
+
+      {previewFont && (
+        <FontPreviewModal
+          key={previewFont.id}
+          font={previewFont}
+          onClose={() => {
+            setPreviewFont(null);
+            void refreshCacheStatus();
+          }}
+        />
+      )}
     </>
   );
 }

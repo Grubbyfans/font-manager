@@ -14,7 +14,7 @@ function jsonResponse(body: unknown, status = 200, headers: Record<string, strin
 }
 
 beforeEach(() => {
-  tokenStore.set(PAT, 60 * 60 * 1000);
+  tokenStore.set(PAT);
   invalidateContentCache();
 });
 

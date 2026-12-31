@@ -90,7 +90,15 @@ export async function githubFetch(
 
   let res: Response;
   try {
-    res = await fetchImpl(url, { method: init.method ?? 'GET', headers, body, signal: deps.signal });
+    // GitHub API 的 GET 响应默认带 Cache-Control: max-age=60，浏览器会缓存最多 60 秒；
+    // 提交后立即刷新会读到旧 HEAD / 旧 manifest，因此禁用 HTTP 缓存，始终读取最新数据。
+    res = await fetchImpl(url, {
+      method: init.method ?? 'GET',
+      headers,
+      body,
+      signal: deps.signal,
+      cache: 'no-store',
+    });
   } catch (err) {
     if ((err as Error).name === 'AbortError') throw err;
     throw new GitHubApiError(

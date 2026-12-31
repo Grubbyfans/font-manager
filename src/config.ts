@@ -30,12 +30,6 @@ export const ADMIN_LOGIN = 'Grubbyfans';
 export const PAT_PREFIX = 'github_pat_';
 
 /**
- * 浏览器本地管理会话上限（8 小时）。刷新页面或重新打开浏览器会从 localStorage 恢复会话并重新校验；
- * 仅在主动退出、GitHub 返回 401 或到期后清除本地令牌，不代表 GitHub 上的 Fine-grained PAT 已失效或被撤销。
- */
-export const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
-
-/**
  * GitHub 官方 Fine-grained PAT 创建页预填链接：
  * 仅选择 Grubbyfans/fronts，Contents: Read and write，默认 30 天有效期。
  * 不包含任何凭据，管理员仍需在 GitHub 页面自行确认并生成令牌。

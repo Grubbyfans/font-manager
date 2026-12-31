@@ -77,7 +77,7 @@ export interface OperationPlan {
   commitMessage: string;
   summary: string;
   /** 操作类型，用于界面展示 */
-  kind: 'add-font' | 'edit-font' | 'replace-variant' | 'add-variant' | 'delete-variant' | 'delete-family';
+  kind: 'add-font' | 'edit-font' | 'replace-variant' | 'add-variant' | 'delete-variant' | 'delete-family' | 'disable-font' | 'enable-font';
 }
 
 /**
@@ -1022,6 +1022,53 @@ export function withChangelog(plan: OperationPlan): OperationPlan {
   const changes = plan.changes.filter((c) => c.path !== 'CHANGELOG.md');
   changes.push(textChange('CHANGELOG.md', plan.changelog, '更新 CHANGELOG.md'));
   return { ...plan, changes };
+}
+
+// ---------------------------------------------------------------------------
+// 禁用 / 启用字体（仅影响手机端展示）
+// ---------------------------------------------------------------------------
+
+export async function planSetFontDisabled(ctx: OpContext, fontId: string, disabled: boolean): Promise<OperationPlan> {
+  const now = ctx.now ?? new Date();
+  const manifest = cloneJson(ctx.manifest);
+  const font = manifest.fonts.find((f) => f.id === fontId);
+  if (!font) throw new OperationError(`字体不存在：${fontId}`);
+  if (Boolean(font.disabled) === disabled) {
+    throw new OperationError(
+      disabled ? `字体「${font.displayName}」已经处于禁用状态` : `字体「${font.displayName}」已经处于启用状态`,
+    );
+  }
+  if (disabled) font.disabled = true;
+  else delete font.disabled;
+  touchManifest(manifest, now);
+  const cov = finalizeCoverage(manifest, ctx, now, new Map());
+
+  const changelog = prependChangelog(
+    ctx.readText?.('CHANGELOG.md') ?? '',
+    `[catalog v${manifest.catalogVersion}] - ${today(now)}`,
+    [
+      disabled
+        ? `禁用字体「${font.displayName}」（\`${font.id}\`），手机端不再展示该字体。`
+        : `启用字体「${font.displayName}」（\`${font.id}\`），手机端恢复展示该字体。`,
+    ],
+  );
+
+  const changes: FileChange[] = [
+    textChange('manifest.json', `${JSON.stringify(manifest, null, 2)}\n`, '更新 manifest.json'),
+    ...cov.changes,
+  ];
+
+  return {
+    manifest,
+    licensesIndex: cloneJson(ctx.licensesIndex),
+    verification: cov.verification,
+    sources: cov.sources,
+    changes,
+    changelog,
+    commitMessage: `chore(catalog): ${disabled ? '禁用' : '启用'}字体 ${font.displayName}（${font.id}）`,
+    summary: `${disabled ? '禁用' : '启用'}字体 ${font.displayName}（${font.id}）${disabled ? '，手机端不再展示' : '，手机端恢复展示'}`,
+    kind: disabled ? 'disable-font' : 'enable-font',
+  };
 }
 
 export function rawFileUrl(manifest: Manifest, path: string): string {

@@ -59,6 +59,10 @@ export function extendSchemaForPrivateLicenses(schema: Record<string, unknown>):
   if (props.file) {
     props.file.pattern = '^licenses/(OFL|IPA|CUSTOM)/[a-z0-9-]+-(OFL\\.txt|IPA\\.md|LICENSE\\.txt)$';
   }
+  // 字体条目新增可选 disabled 字段：管理后台禁用后，手机端不展示该字体。
+  if (nextDefs.font?.properties) {
+    nextDefs.font.properties.disabled = { type: 'boolean', description: '为 true 时手机端不展示该字体。' };
+  }
   return next;
 }
 

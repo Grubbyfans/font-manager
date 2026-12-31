@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useCommitRunner } from '../../lib/useCommitRunner';
 import { errorMessage, loadFreshRepoState, makeOpContext, type FreshRepoState } from '../../lib/adminState';
+import { invalidateFontFaces, invalidateVariantFace } from '../../lib/fontLoader';
 import {
   OperationError,
   planAddVariant,
@@ -223,6 +224,8 @@ export function FontEditPage() {
       });
       const res = await runner.run(plan, `替换字体文件 ${variantId}`);
       if (res) {
+        // 字体文件已被替换，清理该字体在本浏览器中的预览缓存。
+        invalidateFontFaces(id);
         await load();
         setNotice(`变体 ${variantId} 的字体文件已替换并提交`);
       }
@@ -242,6 +245,8 @@ export function FontEditPage() {
       const plan = await planDeleteVariant(makeOpContext(fresh), id, deleteVariantId);
       const res = await runner.run(plan, `删除变体 ${deleteVariantId}`);
       if (res) {
+        // 管理后台删除变体后，清理该变体在本浏览器中的预览缓存。
+        invalidateVariantFace(id, deleteVariantId);
         setDeleteVariantId(null);
         await load();
         setNotice('变体已删除并提交');
