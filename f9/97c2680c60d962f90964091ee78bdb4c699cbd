@@ -1,0 +1,34 @@
+src/lib/fontParser.ts
+  h_7f20b2a03eb3b6 196-198,200-201,204-210
+src/lib/github/content.ts
+  h_7f20b2a03eb3b6 36-37,41-42,66-101
+src/lib/ops.ts
+  h_7f20b2a03eb3b6 970-1007,1011-1013,1016-1017,1022-1034,1036-1045,1060,1068-1073,1078-1081,1093-1099,1102-1118,1120,1124-1126,1131-1133,1149-1154,1159-1162
+src/lib/pipeline.ts
+  h_7f20b2a03eb3b6 220-236
+src/pages/admin/FontEdit.tsx
+  h_7f20b2a03eb3b6 22,185,404,407-409,443-447,450-452
+src/pages/admin/FontManage.tsx
+  h_7f20b2a03eb3b6 1,8-16,21,40,42-44,47,77-111,121-137,148-172,175-187,189,192,194,197-265,276-277,284-287,334-399,417-428,443-451,483-484,487,502,527-529,562-629
+src/pages/admin/UploadFonts.tsx
+  h_7f20b2a03eb3b6 9,194-204,300-323
+src/tests/helpers.ts
+  h_7f20b2a03eb3b6 38-39,64,71
+src/tests/ops.test.ts
+  h_7f20b2a03eb3b6 8-9,14,364-398,560-594
+src/tests/privateRepo.test.ts
+  h_7f20b2a03eb3b6 56-93
+src/tests/uploadRecognition.test.ts
+  h_7f20b2a03eb3b6 62-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f997c2680c60d962f90964091ee78bdb4c699cbd",
+  "prompts": {},
+  "humans": {
+    "h_7f20b2a03eb3b6": {
+      "author": "周康 <1412873631@qq.com>"
+    }
+  }
+}
