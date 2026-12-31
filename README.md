@@ -4,7 +4,10 @@
 
 ## 本地运行
 
+需要 Node.js `^20.19.0 || >=22.12.0`（Vite 7 的最低要求，项目已提供 `.nvmrc`）。使用 nvm 时先执行 `nvm use`。
+
 ```bash
+nvm use          # 使用 .nvmrc 指定的 Node 22
 npm install
 npm run dev
 ```
