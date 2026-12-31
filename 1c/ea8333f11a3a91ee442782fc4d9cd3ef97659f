@@ -1,0 +1,38 @@
+README.md
+  h_7f20b2a03eb3b6 41
+package-lock.json
+  h_7f20b2a03eb3b6 2-3,8-9
+src/config.ts
+  h_7f20b2a03eb3b6 3,33-34
+src/context/AuthContext.tsx
+  h_7f20b2a03eb3b6 12,27,37,40-41,47-101,137-139
+src/context/CatalogContext.tsx
+  h_7f20b2a03eb3b6 27-31
+src/lib/fontLoader.ts
+  h_7f20b2a03eb3b6 18
+src/lib/github/tokenStore.ts
+  h_7f20b2a03eb3b6 1-2,4-10,12-19,22-102,105-106,109-110,114,117,123,126,131,135-157
+src/pages/admin/AdminLayout.tsx
+  h_7f20b2a03eb3b6 27-34,87
+src/pages/admin/AdminLogin.tsx
+  h_7f20b2a03eb3b6 34-36,111,113
+src/pages/admin/Dashboard.tsx
+  h_7f20b2a03eb3b6 131-132
+src/pages/admin/RepoPage.tsx
+  h_7f20b2a03eb3b6 99,105
+src/tests/github.test.ts
+  h_7f20b2a03eb3b6 39-40,53-99,110,112,119
+src/tests/security.test.ts
+  h_7f20b2a03eb3b6 56,58,60-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1cea8333f11a3a91ee442782fc4d9cd3ef97659f",
+  "prompts": {},
+  "humans": {
+    "h_7f20b2a03eb3b6": {
+      "author": "周康 <1412873631@qq.com>"
+    }
+  }
+}
