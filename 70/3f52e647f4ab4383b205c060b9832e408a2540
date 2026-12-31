@@ -1,0 +1,80 @@
+.gitignore
+  h_7f20b2a03eb3b6 8
+README.md
+  h_7f20b2a03eb3b6 15,41
+package-lock.json
+  h_7f20b2a03eb3b6 23-25
+src/App.tsx
+  h_7f20b2a03eb3b6 1-2,4,10,30-52,60-69,72-73,82-83
+src/components/FontPreviewModal.tsx
+  h_7f20b2a03eb3b6 1-115
+src/components/SiteLayout.tsx
+  h_7f20b2a03eb3b6 19,32
+src/context/AuthContext.tsx
+  h_7f20b2a03eb3b6 105-106,168
+src/lib/adminState.ts
+  h_7f20b2a03eb3b6 12,27-28
+src/lib/fontCache.ts
+  h_7f20b2a03eb3b6 1-203
+src/lib/fontLoader.ts
+  h_7f20b2a03eb3b6 4-9,16-17,79-92,128-136
+src/lib/github/api.ts
+  h_7f20b2a03eb3b6 93-101
+src/lib/github/auth.ts
+  h_7f20b2a03eb3b6 70
+src/lib/github/tokenStore.ts
+  h_7f20b2a03eb3b6 8,56-57,78,96,102,110,113,116,119,123-124,127
+src/lib/jsonSchema.ts
+  h_7f20b2a03eb3b6 1-262
+src/lib/ops.ts
+  h_7f20b2a03eb3b6 80,1027-1073
+src/lib/pipeline.ts
+  h_7f20b2a03eb3b6 62-65
+src/lib/validation.ts
+  h_7f20b2a03eb3b6 25,184-188,191
+src/pages/FontDetail.tsx
+  h_7f20b2a03eb3b6 100,204
+src/pages/Home.tsx
+  h_7f20b2a03eb3b6 153
+src/pages/Preview.tsx
+  h_7f20b2a03eb3b6 118,138
+src/pages/admin/AdminLayout.tsx
+  h_7f20b2a03eb3b6 8,16,88
+src/pages/admin/AdminLogin.tsx
+  h_7f20b2a03eb3b6 2,4,36,112-113
+src/pages/admin/Dashboard.tsx
+  h_7f20b2a03eb3b6 131-132
+src/pages/admin/FontEdit.tsx
+  h_7f20b2a03eb3b6 6,227-228,248-249
+src/pages/admin/FontManage.tsx
+  h_7f20b2a03eb3b6 1,5,8,10-11,14,18-23,29-30,32,34-49,53,59-63,74-83,86,90,92-96,98-115,121-128,135,143-168,192,204-205,221-230,235-271,325-335
+src/pages/admin/RepoPage.tsx
+  h_7f20b2a03eb3b6 102
+src/styles.css
+  h_7f20b2a03eb3b6 1469-1537
+src/tests/fontCache.test.ts
+  h_7f20b2a03eb3b6 1-185
+src/tests/github.test.ts
+  h_7f20b2a03eb3b6 29,40,42,44-45,74,83-84,110,337,460,469,482,491-502
+src/tests/jsonSchema.test.ts
+  h_7f20b2a03eb3b6 1-57
+src/tests/ops.test.ts
+  h_7f20b2a03eb3b6 11,337-362
+src/tests/privateRepo.test.ts
+  h_7f20b2a03eb3b6 17
+src/tests/security.test.ts
+  h_7f20b2a03eb3b6 5,33,55,59-61,68-74
+src/types.ts
+  h_7f20b2a03eb3b6 152-153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "703f52e647f4ab4383b205c060b9832e408a2540",
+  "prompts": {},
+  "humans": {
+    "h_7f20b2a03eb3b6": {
+      "author": "周康 <1412873631@qq.com>"
+    }
+  }
+}
