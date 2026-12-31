@@ -59,6 +59,33 @@ describe('新版字体上传：自动识别与多字重归并', () => {
     expect(fam.variants[0].cjkCodePoints).toBeGreaterThan(20000);
   });
 
+  it('nameID 1 带字重后缀但 nameID 16 为同一排版家族名时，多个字重归并为同一家族', async () => {
+    const regular = makeSfntFont({
+      family: 'LXGW WenKai Mono', chineseFamily: '霞鹜文楷等宽', subfamily: 'Regular', weight: 400,
+    });
+    const light = makeSfntFont({
+      family: 'LXGW WenKai Mono Light', typographicFamily: 'LXGW WenKai Mono',
+      chineseFamily: '霞鹜文楷等宽', subfamily: 'Regular', weight: 300,
+    });
+    const medium = makeSfntFont({
+      family: 'LXGW WenKai Mono Medium', typographicFamily: 'LXGW WenKai Mono',
+      chineseFamily: '霞鹜文楷等宽', subfamily: 'Regular', weight: 500,
+    });
+    const res = await recognizeFiles([
+      fontFile('LXGWWenKaiMono-Regular.ttf', regular),
+      fontFile('LXGWWenKaiMono-Light.ttf', light),
+      fontFile('LXGWWenKaiMono-Medium.ttf', medium),
+    ]);
+    expect(res.errors).toEqual([]);
+    expect(res.families).toHaveLength(1);
+    const fam = res.families[0];
+    expect(fam.family).toBe('LXGW WenKai Mono');
+    expect(fam.suggestedId).toBe('lxgw-wenkai-mono');
+    expect(fam.category).toBe('mono');
+    expect(fam.variants.map((v) => v.weight)).toEqual([400, 300, 500]);
+    expect(fam.variants.map((v) => v.variantId)).toEqual(['regular', 'light', 'medium']);
+  });
+
   it('识别可变字体轴，并在无明确授权时按个人私有使用记录、不自动允许公开分发', async () => {
     const bytes = makeSfntFont({
       family: 'Private Variable', subfamily: 'Regular', weight: 100, variable: true,

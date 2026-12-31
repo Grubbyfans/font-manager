@@ -35,6 +35,8 @@ export interface SfntOptions {
   variable?: boolean;
   axes?: Array<{ tag: string; min: number; default: number; max: number }>;
   family?: string;
+  /** nameID 16（排版家族名）；缺省与 family 相同 */
+  typographicFamily?: string;
   chineseFamily?: string;
   subfamily?: string;
   copyright?: string;
@@ -59,13 +61,14 @@ function utf16be(text: string): Uint8Array {
 
 function buildNameTable(opts: SfntOptions): Uint8Array {
   const family = opts.family ?? 'Fixture Sans';
+  const typographicFamily = opts.typographicFamily ?? family;
   const subfamily = opts.subfamily ?? (opts.italic ? 'Italic' : 'Regular');
   const records: Array<{ nameID: number; platformID: number; languageID: number; value: string }> = [
     { nameID: 1, platformID: 3, languageID: 0x0409, value: family },
     { nameID: 2, platformID: 3, languageID: 0x0409, value: subfamily },
     { nameID: 4, platformID: 3, languageID: 0x0409, value: `${family} ${subfamily}` },
     { nameID: 6, platformID: 3, languageID: 0x0409, value: `${family.replace(/\s+/g, '')}-${subfamily}` },
-    { nameID: 16, platformID: 3, languageID: 0x0409, value: family },
+    { nameID: 16, platformID: 3, languageID: 0x0409, value: typographicFamily },
     { nameID: 17, platformID: 3, languageID: 0x0409, value: subfamily },
   ];
   if (opts.chineseFamily) {

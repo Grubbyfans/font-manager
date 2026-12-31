@@ -967,29 +967,82 @@ export function familyImpact(manifest: Manifest, fontId: string): FamilyImpact {
   };
 }
 
-export async function planDeleteFamily(ctx: OpContext, fontId: string): Promise<OperationPlan> {
+export interface BatchDeleteImpact {
+  fonts: FontEntry[];
+  files: Array<{ path: string; size: number }>;
+  totalBytes: number;
+  licensesToDelete: string[];
+  licensesToKeep: Array<{ file: string; sharedWith: string[] }>;
+}
+
+/** 计算删除一个或多个字体家族的影响：文件、总大小以及许可证的删除/保留情况。 */
+export function familiesImpact(manifest: Manifest, fontIds: string[]): BatchDeleteImpact {
+  const ids = [...new Set(fontIds)];
+  if (!ids.length) throw new OperationError('请选择要删除的字体家族');
+  const fonts = ids.map((id) => {
+    const font = manifest.fonts.find((f) => f.id === id);
+    if (!font) throw new OperationError(`字体不存在：${id}`);
+    return font;
+  });
+  const remaining = manifest.fonts.filter((f) => !ids.includes(f.id));
+  const files = fonts.flatMap((font) => font.variants.map((v) => ({ path: v.file, size: v.size })));
+  const licensesToDelete: string[] = [];
+  const licensesToKeep: Array<{ file: string; sharedWith: string[] }> = [];
+  for (const file of new Set(fonts.map((f) => f.license.file))) {
+    const sharedWith = remaining.filter((f) => f.license.file === file).map((f) => f.id);
+    if (sharedWith.length) licensesToKeep.push({ file, sharedWith });
+    else licensesToDelete.push(file);
+  }
+  return {
+    fonts,
+    files,
+    totalBytes: files.reduce((sum, file) => sum + file.size, 0),
+    licensesToDelete,
+    licensesToKeep,
+  };
+}
+
+export async function planDeleteFamilies(ctx: OpContext, fontIds: string[]): Promise<OperationPlan> {
+  const ids = [...new Set(fontIds)];
+  if (!ids.length) throw new OperationError('请选择要删除的字体家族');
   const now = ctx.now ?? new Date();
   const manifest = cloneJson(ctx.manifest);
   const licensesIndex = cloneJson(ctx.licensesIndex);
-  const impact = familyImpact(ctx.manifest, fontId);
-  const font = impact.font;
-  if (manifest.fonts.length <= 1) {
-    throw new OperationError('manifest 至少需要保留一个字体家族，无法删除最后一个字体');
+  const impact = familiesImpact(ctx.manifest, ids);
+  if (manifest.fonts.length - ids.length <= 0) {
+    throw new OperationError('manifest 至少需要保留一个字体家族，无法删除全部字体');
   }
 
-  manifest.fonts = manifest.fonts.filter((f) => f.id !== fontId);
-  delete licensesIndex.fonts[fontId];
+  manifest.fonts = manifest.fonts.filter((f) => !ids.includes(f.id));
+  for (const id of ids) delete licensesIndex.fonts[id];
   licensesIndex.updatedAt = nowIso(now);
   touchManifest(manifest, now);
   const cov = finalizeCoverage(manifest, ctx, now, new Map());
 
-  const changes: FileChange[] = font.variants.map((v) => deleteChange(v.file, `删除字体文件 ${v.file}`));
-  const notes: string[] = [`删除字体家族「${font.displayName}」（\`${font.id}\`）及其 ${font.variants.length} 个字体文件。`];
-  if (impact.licenseWillDelete) {
-    changes.push(deleteChange(impact.licenseFile, `删除专属许可证 ${impact.licenseFile}`));
-    notes.push(`许可证 \`${impact.licenseFile}\` 不再被其他字体引用，同步删除。`);
+  const changes: FileChange[] = impact.files.map((f) => deleteChange(f.path, `删除字体文件 ${f.path}`));
+  const single = impact.fonts.length === 1 ? impact.fonts[0] : null;
+  const names = impact.fonts.map((f) => `${f.displayName}（${f.id}）`).join('、');
+  const notes: string[] = [];
+  if (single) {
+    notes.push(`删除字体家族「${single.displayName}」（\`${single.id}\`）及其 ${single.variants.length} 个字体文件。`);
+    for (const file of impact.licensesToDelete) {
+      changes.push(deleteChange(file, `删除专属许可证 ${file}`));
+      notes.push(`许可证 \`${file}\` 不再被其他字体引用，同步删除。`);
+    }
+    for (const kept of impact.licensesToKeep) {
+      notes.push(`许可证 \`${kept.file}\` 仍被 ${kept.sharedWith.join('、')} 使用，予以保留。`);
+    }
   } else {
-    notes.push(`许可证 \`${impact.licenseFile}\` 仍被 ${impact.licenseSharedWith.join('、')} 使用，予以保留。`);
+    notes.push(`批量删除 ${impact.fonts.length} 个字体家族：${names}，共 ${impact.files.length} 个字体文件。`);
+    for (const file of impact.licensesToDelete) {
+      changes.push(deleteChange(file, `删除专属许可证 ${file}`));
+    }
+    if (impact.licensesToDelete.length) {
+      notes.push(`许可证 ${impact.licensesToDelete.map((f) => `\`${f}\``).join('、')} 不再被其他字体引用，同步删除。`);
+    }
+    for (const kept of impact.licensesToKeep) {
+      notes.push(`许可证 \`${kept.file}\` 仍被 ${kept.sharedWith.join('、')} 使用，予以保留。`);
+    }
   }
 
   const changelog = prependChangelog(
@@ -1004,6 +1057,7 @@ export async function planDeleteFamily(ctx: OpContext, fontId: string): Promise<
     ...cov.changes,
   );
 
+  const licenseNote = impact.licensesToDelete.length ? '，并删除专属许可证' : '，保留共用许可证';
   return {
     manifest,
     licensesIndex,
@@ -1011,10 +1065,18 @@ export async function planDeleteFamily(ctx: OpContext, fontId: string): Promise<
     sources: cov.sources,
     changes,
     changelog,
-    commitMessage: `chore(catalog): 删除字体家族 ${font.displayName}（${font.id}）`,
-    summary: `删除字体家族 ${font.displayName}：${font.variants.length} 个文件，${impact.totalBytes} 字节${impact.licenseWillDelete ? '，并删除专属许可证' : '，保留共用许可证'}`,
+    commitMessage: single
+      ? `chore(catalog): 删除字体家族 ${single.displayName}（${single.id}）`
+      : `chore(catalog): 批量删除 ${impact.fonts.length} 个字体家族`,
+    summary: single
+      ? `删除字体家族 ${single.displayName}：${single.variants.length} 个文件，${impact.totalBytes} 字节${licenseNote}`
+      : `批量删除 ${impact.fonts.length} 个字体家族（${ids.join('、')}）：${impact.files.length} 个文件，${impact.totalBytes} 字节${licenseNote}`,
     kind: 'delete-family',
   };
+}
+
+export async function planDeleteFamily(ctx: OpContext, fontId: string): Promise<OperationPlan> {
+  return planDeleteFamilies(ctx, [fontId]);
 }
 
 /** 把生成的 CHANGELOG 新内容写入提交变更（plan.changelog 基于传入的旧 CHANGELOG 生成，已保留历史）。 */
@@ -1028,28 +1090,47 @@ export function withChangelog(plan: OperationPlan): OperationPlan {
 // 禁用 / 启用字体（仅影响手机端展示）
 // ---------------------------------------------------------------------------
 
-export async function planSetFontDisabled(ctx: OpContext, fontId: string, disabled: boolean): Promise<OperationPlan> {
+export async function planSetFontsDisabled(
+  ctx: OpContext,
+  fontIds: string[],
+  disabled: boolean,
+): Promise<OperationPlan> {
+  const uniqueIds = [...new Set(fontIds)];
+  if (!uniqueIds.length) throw new OperationError('请选择要操作的字体');
   const now = ctx.now ?? new Date();
   const manifest = cloneJson(ctx.manifest);
-  const font = manifest.fonts.find((f) => f.id === fontId);
-  if (!font) throw new OperationError(`字体不存在：${fontId}`);
-  if (Boolean(font.disabled) === disabled) {
-    throw new OperationError(
-      disabled ? `字体「${font.displayName}」已经处于禁用状态` : `字体「${font.displayName}」已经处于启用状态`,
-    );
+  const targets: FontEntry[] = [];
+  for (const fontId of uniqueIds) {
+    const font = manifest.fonts.find((f) => f.id === fontId);
+    if (!font) throw new OperationError(`字体不存在：${fontId}`);
+    if (Boolean(font.disabled) === disabled) continue;
+    if (disabled) font.disabled = true;
+    else delete font.disabled;
+    targets.push(font);
   }
-  if (disabled) font.disabled = true;
-  else delete font.disabled;
+  if (!targets.length) {
+    if (uniqueIds.length === 1) {
+      const font = manifest.fonts.find((f) => f.id === uniqueIds[0])!;
+      throw new OperationError(
+        disabled ? `字体「${font.displayName}」已经处于禁用状态` : `字体「${font.displayName}」已经处于启用状态`,
+      );
+    }
+    throw new OperationError(disabled ? '所选字体均已处于禁用状态' : '所选字体均已处于启用状态');
+  }
+
   touchManifest(manifest, now);
   const cov = finalizeCoverage(manifest, ctx, now, new Map());
 
+  const action = disabled ? '禁用' : '启用';
+  const single = targets.length === 1 ? targets[0] : null;
+  const names = targets.map((f) => `${f.displayName}（${f.id}）`).join('、');
   const changelog = prependChangelog(
     ctx.readText?.('CHANGELOG.md') ?? '',
     `[catalog v${manifest.catalogVersion}] - ${today(now)}`,
     [
-      disabled
-        ? `禁用字体「${font.displayName}」（\`${font.id}\`），手机端不再展示该字体。`
-        : `启用字体「${font.displayName}」（\`${font.id}\`），手机端恢复展示该字体。`,
+      single
+        ? `${action}字体「${single.displayName}」（\`${single.id}\`），手机端${disabled ? '不再' : '恢复'}展示该字体。`
+        : `批量${action} ${targets.length} 个字体：${names}，手机端${disabled ? '不再展示这些字体' : '恢复展示这些字体'}。`,
     ],
   );
 
@@ -1065,10 +1146,18 @@ export async function planSetFontDisabled(ctx: OpContext, fontId: string, disabl
     sources: cov.sources,
     changes,
     changelog,
-    commitMessage: `chore(catalog): ${disabled ? '禁用' : '启用'}字体 ${font.displayName}（${font.id}）`,
-    summary: `${disabled ? '禁用' : '启用'}字体 ${font.displayName}（${font.id}）${disabled ? '，手机端不再展示' : '，手机端恢复展示'}`,
+    commitMessage: single
+      ? `chore(catalog): ${action}字体 ${single.displayName}（${single.id}）`
+      : `chore(catalog): 批量${action} ${targets.length} 个字体`,
+    summary: single
+      ? `${action}字体 ${single.displayName}（${single.id}）${disabled ? '，手机端不再展示' : '，手机端恢复展示'}`
+      : `批量${action} ${targets.length} 个字体（${targets.map((f) => f.id).join('、')}）${disabled ? '，手机端不再展示' : '，手机端恢复展示'}`,
     kind: disabled ? 'disable-font' : 'enable-font',
   };
+}
+
+export async function planSetFontDisabled(ctx: OpContext, fontId: string, disabled: boolean): Promise<OperationPlan> {
+  return planSetFontsDisabled(ctx, [fontId], disabled);
 }
 
 export function rawFileUrl(manifest: Manifest, path: string): string {

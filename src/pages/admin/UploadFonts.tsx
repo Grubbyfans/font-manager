@@ -6,6 +6,7 @@ import { errorMessage, loadFreshRepoState, makeOpContext } from '../../lib/admin
 import { planAddFont, type AddFontDraft } from '../../lib/ops';
 import { buildAddFontDraft, recognizeFiles, type RecognizedFamily, type RecognizedVariant } from '../../lib/uploadRecognition';
 import { useCommitRunner } from '../../lib/useCommitRunner';
+import { putCachedFontBytes } from '../../lib/fontCache';
 import { CATEGORIES, CATEGORY_LABELS, type Category } from '../../types';
 import { formatBytes } from '../../lib/format';
 
@@ -190,6 +191,17 @@ export function UploadFontsPage() {
       const res = await commit.run(plan, '上传字体');
       // 失败时保留 families 与所有编辑状态，不清空上传文件
       if (res) {
+        // 刚上传的字体文件已在浏览器内存中，直接写入 IndexedDB 预览缓存，后续预览无需再从远端拉取。
+        const uploadedFont = plan.manifest.fonts.find((f) => f.id === draft.id);
+        if (uploadedFont) {
+          const bytesBySha = new Map(selected.variants.map((v) => [v.sha256, v.bytes]));
+          await Promise.all(
+            uploadedFont.variants.map(async (variant) => {
+              const bytes = bytesBySha.get(variant.sha256);
+              if (bytes) await putCachedFontBytes(uploadedFont.id, variant, bytes);
+            }),
+          );
+        }
         const total = selected.variants.reduce((s, v) => s + v.size, 0);
         setFamilies([]);
         setSelectedKey('');
@@ -285,6 +297,30 @@ export function UploadFontsPage() {
 
       {families.length > 0 && selected && (
         <>
+          <div className="panel" style={{ marginTop: 16 }}>
+            <div className="panel-title">
+              <span>字体预览 · {selected.displayName}</span>
+              <span style={{ fontSize: 12.5, fontWeight: 400, color: 'var(--ink-3)' }}>
+                使用当前选中的字体文件实时预览
+              </span>
+            </div>
+            <div className="preview-controls">
+              <input className="field-input" value={previewText}
+                onChange={(e) => setPreviewText(e.target.value)} placeholder="输入预览文字" />
+              <label>字号 <input type="number" min={12} max={96} value={previewSize}
+                onChange={(e) => setPreviewSize(Number(e.target.value) || 28)} /></label>
+              <label>字重 <input type="number" min={100} max={900} step={100} value={previewWeight}
+                onChange={(e) => setPreviewWeight(Number(e.target.value) || 400)} /></label>
+            </div>
+            <div className="upload-preview-box" style={{ fontSize: previewSize, fontWeight: previewWeight,
+              fontFamily: previewFace ? `"${previewFace.family}", serif` : undefined }}>
+              {previewText || ' '}
+            </div>
+            <div className="field-hint" style={{ marginTop: 6 }}>
+              {previewFace ? '正在使用上传的真实字体文件预览' : '正在加载上传字体预览…'}
+            </div>
+          </div>
+
           {families.length > 1 && (
             <div className="panel" style={{ marginTop: 16 }}>
               <div className="panel-title">识别到 {families.length} 个字体家族（点击切换编辑）</div>
@@ -452,22 +488,6 @@ export function UploadFontsPage() {
               </div>
             </div>
 
-            <div className="panel-title" style={{ marginTop: 18 }}>字体预览</div>
-            <div className="preview-controls">
-              <input className="field-input" value={previewText}
-                onChange={(e) => setPreviewText(e.target.value)} placeholder="输入预览文字" />
-              <label>字号 <input type="number" min={12} max={96} value={previewSize}
-                onChange={(e) => setPreviewSize(Number(e.target.value) || 28)} /></label>
-              <label>字重 <input type="number" min={100} max={900} step={100} value={previewWeight}
-                onChange={(e) => setPreviewWeight(Number(e.target.value) || 400)} /></label>
-            </div>
-            <div className="upload-preview-box" style={{ fontSize: previewSize, fontWeight: previewWeight,
-              fontFamily: previewFace ? `"${previewFace.family}", serif` : undefined }}>
-              {previewText || ' '}
-            </div>
-            <div className="field-hint" style={{ marginTop: 6 }}>
-              {previewFace ? '正在使用上传的真实字体文件预览' : '正在加载上传字体预览…'}
-            </div>
           </div>
 
           <div className="upload-action-bar">

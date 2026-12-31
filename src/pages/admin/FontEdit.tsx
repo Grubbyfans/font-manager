@@ -19,6 +19,7 @@ import {
   CATEGORY_LABELS,
   LICENSE_MARKERS,
   LICENSE_URLS,
+  isKnownLicense,
   type Category,
   type FontEntry,
   type LicenseName,
@@ -181,6 +182,7 @@ export function FontEditPage() {
 
   const licenseChanged = Boolean(font && draft && draft.licenseName !== font.license.name);
   const licenseTextRequired = licenseChanged;
+  const licenseMarkers = draft && isKnownLicense(draft.licenseName) ? LICENSE_MARKERS[draft.licenseName] : [];
 
   const saveInfo = async () => {
     if (!font || !draft) return;
@@ -399,9 +401,12 @@ export function FontEditPage() {
               value={draft.licenseName}
               onChange={(e) => {
                 const name = e.target.value as LicenseName;
-                setDraft((prev) => (prev ? { ...prev, licenseName: name, licenseUrl: LICENSE_URLS[name] } : prev));
+                setDraft((prev) => (prev ? { ...prev, licenseName: name, licenseUrl: LICENSE_URLS[name] ?? prev.licenseUrl } : prev));
               }}
             >
+              {!isKnownLicense(draft.licenseName) && (
+                <option value={draft.licenseName}>{draft.licenseName}（自定义 / 当前）</option>
+              )}
               <option value="OFL-1.1">OFL-1.1（SIL Open Font License 1.1）</option>
               <option value="IPA-1.0">IPA-1.0（IPA Font License 1.0）</option>
             </select>
@@ -435,10 +440,16 @@ export function FontEditPage() {
             rows={4}
             value={draft.licenseText}
             onChange={(e) => setField('licenseText', e.target.value)}
-            placeholder={`粘贴官方许可证原文，需包含关键文本：${LICENSE_MARKERS[draft.licenseName].join(' / ')}`}
+            placeholder={
+              licenseMarkers.length
+                ? `粘贴官方许可证原文，需包含关键文本：${licenseMarkers.join(' / ')}`
+                : '粘贴许可证/版权原文（自定义许可证没有固定关键文本要求）'
+            }
           />
           <div className="field-hint">
-            许可证原文必须包含 {LICENSE_MARKERS[draft.licenseName].map((m) => `“${m}”`).join(' 与 ')}；若内容与已有许可证完全一致，会自动复用已有文件路径。
+            {licenseMarkers.length
+              ? `许可证原文必须包含 ${licenseMarkers.map((m) => `“${m}”`).join(' 与 ')}；若内容与已有许可证完全一致，会自动复用已有文件路径。`
+              : '当前为自定义/私有许可证，不要求包含固定关键文本；若更换许可证类型，仍需提供新的许可证原文。'}
           </div>
         </div>
 

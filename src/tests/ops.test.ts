@@ -5,10 +5,13 @@ import {
   planAddFont,
   planAddVariant,
   planDeleteFamily,
+  planDeleteFamilies,
+  familiesImpact,
   planDeleteVariant,
   planEditFont,
   planReplaceVariant,
   planSetFontDisabled,
+  planSetFontsDisabled,
   withChangelog,
   type AddFontDraft,
   type OpContext,
@@ -358,6 +361,41 @@ describe('禁用 / 启用字体 planSetFontDisabled', () => {
     await expect(planSetFontDisabled(makeCtx(), 'literata', false)).rejects.toThrow(/已经处于启用状态/);
     await expect(planSetFontDisabled(makeCtx(), 'not-exists', true)).rejects.toThrow(/字体不存在/);
   });
+
+  it('批量禁用多个字体只生成一次提交计划并跳过已处于目标状态的字体', async () => {
+    const ctx = makeCtx();
+    const ids = ['literata', 'noto-serif', 'noto-sans-sc'];
+    const plan = await planSetFontsDisabled(ctx, ids, true);
+    expect(plan.kind).toBe('disable-font');
+    expect(plan.changes.filter((c) => c.path === 'manifest.json')).toHaveLength(1);
+    expect(plan.changes.filter((c) => c.path === 'coverage/verification.json')).toHaveLength(1);
+    expect(plan.manifest.catalogVersion).toBe(ctx.manifest.catalogVersion + 1);
+    expect(plan.commitMessage).toContain('批量禁用 3 个字体');
+    expect(plan.changelog).toContain('批量禁用 3 个字体');
+    for (const id of ids) {
+      expect(plan.manifest.fonts.find((f) => f.id === id)!.disabled).toBe(true);
+    }
+    const res = await validatePlan(withChangelog(plan));
+    expect(res.errors).toEqual([]);
+
+    // 已处于启用状态的 noto-sans-mono 跳过，只启用 literata
+    const plan2 = await planSetFontsDisabled(
+      makeCtx({ manifest: plan.manifest }),
+      ['literata', 'noto-sans-mono'],
+      false,
+    );
+    expect(plan2.kind).toBe('enable-font');
+    expect(plan2.manifest.fonts.find((f) => f.id === 'literata')!.disabled).toBeUndefined();
+    expect(plan2.manifest.fonts.find((f) => f.id === 'noto-sans-mono')!.disabled).toBeUndefined();
+    expect(plan2.commitMessage).toContain('启用字体');
+  });
+
+  it('批量操作未选择字体或所选字体均已处于目标状态时报错', async () => {
+    await expect(planSetFontsDisabled(makeCtx(), [], true)).rejects.toThrow(/请选择/);
+    await expect(planSetFontsDisabled(makeCtx(), ['literata', 'noto-serif'], false)).rejects.toThrow(
+      /均已处于启用状态/,
+    );
+  });
 });
 
 describe('替换文件、增删变体', () => {
@@ -519,6 +557,41 @@ describe('删除字体家族 planDeleteFamily', () => {
     const manifest = loadRealManifest();
     manifest.fonts = [manifest.fonts[0]];
     await expect(planDeleteFamily(makeCtx({ manifest }), manifest.fonts[0].id)).rejects.toThrow(/至少需要保留/);
+  });
+
+  it('批量删除多个字体家族合并为一次提交，共用许可证仅在无人引用时删除', async () => {
+    const manifest = loadRealManifest();
+    const plan = await planDeleteFamilies(makeCtx({ manifest }), ['noto-serif', 'noto-sans-mono']);
+    expect(plan.kind).toBe('delete-family');
+    expect(plan.changes.filter((c) => c.path === 'manifest.json')).toHaveLength(1);
+    expect(plan.changes.filter((c) => c.path === 'licenses/licenses.json')).toHaveLength(1);
+    expect(
+      plan.changes.filter((c) => c.path === 'licenses/OFL/noto-serif-OFL.txt' && c.kind === 'delete'),
+    ).toHaveLength(1);
+    expect(plan.manifest.fonts.some((f) => f.id === 'noto-serif' || f.id === 'noto-sans-mono')).toBe(false);
+    expect(plan.licensesIndex.fonts['noto-serif']).toBeUndefined();
+    expect(plan.licensesIndex.fonts['noto-sans-mono']).toBeUndefined();
+    expect(plan.commitMessage).toContain('批量删除 2 个字体家族');
+    const res = await validatePlan(withChangelog(plan));
+    expect(res.errors).toEqual([]);
+  });
+
+  it('批量删除时保留仍被其他字体使用的共用许可证', async () => {
+    const manifest = loadRealManifest();
+    const impact = familiesImpact(manifest, ['noto-sans-mono']);
+    expect(impact.licensesToDelete).toEqual([]);
+    expect(impact.licensesToKeep).toEqual([
+      { file: 'licenses/OFL/noto-serif-OFL.txt', sharedWith: ['noto-serif'] },
+    ]);
+    const plan = await planDeleteFamilies(makeCtx({ manifest }), ['noto-sans-mono']);
+    expect(plan.changes.some((c) => c.path === 'licenses/OFL/noto-serif-OFL.txt')).toBe(false);
+  });
+
+  it('不允许批量删除全部字体家族', async () => {
+    const manifest = loadRealManifest();
+    await expect(
+      planDeleteFamilies(makeCtx({ manifest }), manifest.fonts.map((f) => f.id)),
+    ).rejects.toThrow(/至少需要保留/);
   });
 });
 

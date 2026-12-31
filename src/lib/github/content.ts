@@ -33,9 +33,13 @@ export interface RepoTreeSnapshot {
 }
 
 let cachedTree: RepoTreeSnapshot | null = null;
+let inflightTree: { branch: string; promise: Promise<RepoTreeSnapshot> } | null = null;
+let cacheGeneration = 0;
 
 export function invalidateContentCache(): void {
   cachedTree = null;
+  inflightTree = null;
+  cacheGeneration += 1;
 }
 
 /** 检查仓库可见性是否符合 Private 预期。 */
@@ -59,32 +63,43 @@ export async function getTreeSnapshot(
   forceRefresh = false,
 ): Promise<RepoTreeSnapshot> {
   if (!forceRefresh && cachedTree) return cachedTree;
-  const ref = await githubRequest<GitRefResponse>(
-    `/repos/${REPO_FULL_NAME}/git/ref/heads/${encodeURIComponent(branch)}`,
-    {},
-    deps,
-  );
-  const headSha = ref.object.sha;
-  const commit = await githubRequest<GitCommitResponse>(
-    `/repos/${REPO_FULL_NAME}/git/commits/${headSha}`,
-    {},
-    deps,
-  );
-  const tree = await githubRequest<GitTreeResponse>(
-    `/repos/${REPO_FULL_NAME}/git/trees/${commit.tree.sha}?recursive=1`,
-    {},
-    deps,
-  );
-  if (tree.truncated) {
-    throw new Error('仓库文件树过大，GitHub 返回结果被截断，无法安全读取资源');
+  // 同一时刻多个文件并发读取时复用同一次 HEAD / Tree 请求，避免重复请求与相互覆盖缓存。
+  if (!forceRefresh && inflightTree && inflightTree.branch === branch) return inflightTree.promise;
+  const generation = cacheGeneration;
+  const promise = (async (): Promise<RepoTreeSnapshot> => {
+    const ref = await githubRequest<GitRefResponse>(
+      `/repos/${REPO_FULL_NAME}/git/ref/heads/${encodeURIComponent(branch)}`,
+      {},
+      deps,
+    );
+    const headSha = ref.object.sha;
+    const commit = await githubRequest<GitCommitResponse>(
+      `/repos/${REPO_FULL_NAME}/git/commits/${headSha}`,
+      {},
+      deps,
+    );
+    const tree = await githubRequest<GitTreeResponse>(
+      `/repos/${REPO_FULL_NAME}/git/trees/${commit.tree.sha}?recursive=1`,
+      {},
+      deps,
+    );
+    if (tree.truncated) {
+      throw new Error('仓库文件树过大，GitHub 返回结果被截断，无法安全读取资源');
+    }
+    const blobs = new Map<string, BlobRef>();
+    for (const entry of tree.tree) {
+      if (entry.type === 'blob') blobs.set(entry.path, { sha: entry.sha, size: entry.size ?? 0 });
+    }
+    const snapshot: RepoTreeSnapshot = { headSha, treeSha: tree.sha, blobs, truncated: Boolean(tree.truncated) };
+    if (generation === cacheGeneration) cachedTree = snapshot;
+    return snapshot;
+  })();
+  if (!forceRefresh) inflightTree = { branch, promise };
+  try {
+    return await promise;
+  } finally {
+    if (inflightTree?.promise === promise) inflightTree = null;
   }
-  const blobs = new Map<string, BlobRef>();
-  for (const entry of tree.tree) {
-    if (entry.type === 'blob') blobs.set(entry.path, { sha: entry.sha, size: entry.size ?? 0 });
-  }
-  const snapshot: RepoTreeSnapshot = { headSha, treeSha: tree.sha, blobs, truncated: Boolean(tree.truncated) };
-  cachedTree = snapshot;
-  return snapshot;
 }
 
 /**

@@ -217,18 +217,23 @@ export async function preparePlan(plan: OperationPlan, deps: PipelineDeps = {}):
   const licenseFiles = new Map<string, LicenseFileInfo>();
   const licensePaths = [...new Set(finalPlan.manifest.fonts.map((f) => f.license?.file).filter(Boolean))];
   const missingLicensePaths: string[] = [];
-  for (const path of licensePaths) {
-    const local = virtual.bytes(path);
-    if (local) {
-      licenseFiles.set(path, { text: new TextDecoder().decode(local), sha256: await sha256Hex(local) });
-      continue;
-    }
-    try {
-      const bytes = await readRepoFileBytes(path, requestDeps);
-      licenseFiles.set(path, { text: new TextDecoder().decode(bytes), sha256: await sha256Hex(bytes) });
-    } catch {
-      missingLicensePaths.push(path);
-    }
+  const licenseResults = await Promise.all(
+    licensePaths.map(async (path): Promise<{ path: string; info?: LicenseFileInfo; missing?: boolean }> => {
+      const local = virtual.bytes(path);
+      if (local) {
+        return { path, info: { text: new TextDecoder().decode(local), sha256: await sha256Hex(local) } };
+      }
+      try {
+        const bytes = await readRepoFileBytes(path, requestDeps);
+        return { path, info: { text: new TextDecoder().decode(bytes), sha256: await sha256Hex(bytes) } };
+      } catch {
+        return { path, missing: true };
+      }
+    }),
+  );
+  for (const item of licenseResults) {
+    if (item.missing || !item.info) missingLicensePaths.push(item.path);
+    else licenseFiles.set(item.path, item.info);
   }
 
   // 本次新增 / 修改的字体文件：本地解析并计算真实 SHA-256

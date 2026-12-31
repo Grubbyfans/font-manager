@@ -53,6 +53,44 @@ describe('私有仓库读取与可见性安全检查', () => {
     expect(calls.some((c) => c.accept?.includes('application/vnd.github.raw+json'))).toBe(true);
   });
 
+  it('并发读取多个文件时复用同一次 HEAD / Tree 请求', async () => {
+    const manifestBytes = readRepoBytes('manifest.json');
+    const licenseBytes = new TextEncoder().encode('license');
+    let refCalls = 0;
+    let treeCalls = 0;
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/git/ref/heads/main')) {
+        refCalls += 1;
+        return jsonResponse({ object: { sha: 'h1' } });
+      }
+      if (url.includes('/git/commits/h1')) return jsonResponse({ sha: 'h1', tree: { sha: 't1' } });
+      if (url.includes('/git/trees/t1?recursive=1')) {
+        treeCalls += 1;
+        return jsonResponse({
+          sha: 't1',
+          truncated: false,
+          tree: [
+            { path: 'manifest.json', mode: '100644', type: 'blob', sha: 'm1', size: manifestBytes.length },
+            { path: 'licenses/LICENSE.txt', mode: '100644', type: 'blob', sha: 'l1', size: licenseBytes.length },
+          ],
+        });
+      }
+      if (url.endsWith('/git/blobs/m1')) return new Response(manifestBytes as unknown as BodyInit, { status: 200 });
+      if (url.endsWith('/git/blobs/l1')) return new Response(licenseBytes as unknown as BodyInit, { status: 200 });
+      return jsonResponse({ message: 'Not Found' }, 404);
+    }) as typeof fetch;
+
+    const [manifest, license] = await Promise.all([
+      readRepoJson<{ catalogVersion: number }>('manifest.json', { fetchImpl }),
+      readRepoFileBytes('licenses/LICENSE.txt', { fetchImpl }),
+    ]);
+    expect(manifest.catalogVersion).toBe(3);
+    expect(license).toEqual(licenseBytes);
+    expect(refCalls).toBe(1);
+    expect(treeCalls).toBe(1);
+  });
+
   it('34 MiB 大字体文件通过 raw media type 直接返回原始字节，无多余 Base64 副本', async () => {
     const big = new Uint8Array(34 * 1024 * 1024);
     for (let i = 0; i < big.length; i += 4096) big[i] = i & 0xff;

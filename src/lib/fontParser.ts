@@ -193,12 +193,21 @@ function isEnglishName(r: FontNameDetail): boolean {
 }
 
 function bestOf(records: FontNameDetail[], nameIDs: number[], predicate?: (r: FontNameDetail) => boolean): string | undefined {
-  let best: { value: string; score: number } | null = null;
+  // nameIDs 的顺序代表优先级：例如 [16, 1] 优先使用排版家族名（nameID 16），
+  // 缺失时才回退到传统家族名（nameID 1），避免 "LXGW WenKai Mono Light" 被当成独立家族。
+  let best: { value: string; score: number; rank: number } | null = null;
   for (const r of records) {
-    if (!nameIDs.includes(r.nameID)) continue;
+    const rank = nameIDs.indexOf(r.nameID);
+    if (rank < 0) continue;
     if (predicate && !predicate(r)) continue;
     const score = nameScore(r);
-    if (score > (best?.score ?? 0)) best = { value: r.value, score };
+    if (
+      !best ||
+      rank < best.rank ||
+      (rank === best.rank && score > best.score)
+    ) {
+      best = { value: r.value, score, rank };
+    }
   }
   return best?.value;
 }
